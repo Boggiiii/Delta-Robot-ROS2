@@ -15,7 +15,7 @@ The stack includes serial communication, inverse/forward kinematics, a trajector
 
 ## Features
 
-- **Closed-loop control**: Cartesian goals → inverse kinematics → serial → Arduino → serial read → forward kinematics → joint state visualization in RViz
+- **Open-loop control**: Cartesian goals → inverse kinematics → serial → Arduino → serial read → forward kinematics → joint state visualization in RViz. The commanded trajectory is feedforward — measured joint states drive visualization and a final convergence check, not a correction term (the servos have no position feedback to close the loop on)
 - **Multi-point trajectory planning**: pass `n` via points; a natural cubic spline with quintic smoothstep timing generates a smooth, C²-continuous path
 - **Hardware-in-the-loop simulation**: a `pseudo_arduino` node creates a virtual serial link via `socat`, so the entire stack runs without hardware
 - **Modular launch structure**: clean `{Pseudo, Arduino} × {base, +Traj}` launch matrix
