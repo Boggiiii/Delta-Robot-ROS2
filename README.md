@@ -24,16 +24,25 @@ The stack includes serial communication, inverse/forward kinematics, a trajector
 
 ## Architecture
 
-```
-Action goal (x[], y[], z[])       n Cartesian via points (mm)
-  → trajPlan_actionServer         cubic spline + quintic time law
-  → /ikin_server service          x, y, z → 3 motor angles (deg)
-  → serial write                  "m1, m2, m3\n"
-  → Arduino / pseudo_arduino
-  → serial read (delta_joint_pub)
-  → direct_kinematics             motor angles → full joint state
-  → /joint_states topic
-  → robot_state_publisher → RViz
+```mermaid
+flowchart TD
+  A["ros2 action send_goal /trajectory_plan<br/>x[ ] y[ ] z[ ] — n via points, mm"]
+  B["trajectory_plan_server<br/>cubic spline + quintic time law"]
+  C["ikin_server<br/>x,y,z → 3 motor angles (deg)"]
+  D["serial write<br/>m1, m2, m3 + LF"]
+  E["Arduino / pseudo_arduino<br/>clamp 0–90°, servo.write"]
+  F["delta_joint_pub<br/>J:AA,BB,CC — 12-byte frame"]
+  G["direct_kinematics<br/>3 angles → 12 joint values"]
+  H["/joint_states (m, rad)"]
+  I["robot_state_publisher → RViz"]
+
+  A --> B --> C --> D --> E --> F --> G --> H --> I
+  H -.->|"start knot + convergence check"| B
+  B -.->|"feedback: setpoint, via_index"| A
+
+  linkStyle 0,1,2,3 stroke:#b3691a;
+  linkStyle 4,5,6,7 stroke:#2b8b95;
+  linkStyle 8,9 stroke:#2b8b95,stroke-dasharray:4 3;
 ```
 
 ### Packages
