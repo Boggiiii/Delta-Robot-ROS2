@@ -40,10 +40,12 @@ flowchart TD
   H -.->|"start knot + convergence check"| B
   B -.->|"feedback: setpoint, via_index"| A
 
-  linkStyle 0,1,2,3 stroke:#b3691a;
-  linkStyle 4,5,6,7 stroke:#2b8b95;
-  linkStyle 8,9 stroke:#2b8b95,stroke-dasharray:4 3;
+  linkStyle 0,1,2,3 stroke:chocolate
+  linkStyle 4,5,6,7 stroke:lightseagreen
+  linkStyle 8,9 stroke:lightseagreen
 ```
+
+Orange is the command path (setpoints out); teal is the state path (measurement back). The dashed edges are read-only — the measured position seeds the spline's start knot and decides convergence, but never corrects a command in flight, which is what makes the control open-loop.
 
 ### Packages
 
