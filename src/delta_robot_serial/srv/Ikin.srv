@@ -1,11 +1,9 @@
-#Request
+# Request: platform position [mm]. A reachable request also moves the robot.
 float64 x
 float64 y
 float64 z
 ---
-#Response
+# Response: motor angles [deg], one per arm. All NaN if the position is unreachable.
 float64 phi_11
 float64 phi_21
 float64 phi_31
-
-

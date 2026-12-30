@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Simulated base stack + trajectory action server (mirror of ArduinoTraj.launch) -->
 <launch>
-    <include file="$(find-pkg-share delta_robot_description)/launch/PseudoArduino.launch"/>
+    <arg name="baudrate" default="115200"/>
+
+    <include file="$(find-pkg-share delta_robot_description)/launch/PseudoArduino.launch">
+        <arg name="baudrate" value="$(var baudrate)"/>
+    </include>
+
     <node pkg="delta_robot_serial" exec="trajectory_plan_server" name="trajectory_plan_server"/>
 </launch>

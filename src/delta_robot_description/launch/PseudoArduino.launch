@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Simulated base stack (mirror of Arduino.launch, plus pseudo_arduino) -->
 <launch>
     <arg name="baudrate" default="115200"/>
     <arg name="serial_port" default="$(env HOME)/socatpty1"/>
@@ -9,12 +10,13 @@
         <param name="baudrate" value="$(var baudrate)"/>
     </node>
 
-    <!-- Your custom publisher instead of joint_state_publisher_gui -->
+    <!-- Joint state publisher from serial -->
     <node pkg="delta_robot_serial" exec="delta_joint_pub" name="delta_joint_pub">
         <param name="baudrate" value="$(var baudrate)"/>
         <param name="serial_port" value="$(var serial_port)"/>
     </node>
 
+    <!-- IK service -->
     <node pkg="delta_robot_serial" exec="ikin_server" name="ikin_server">
         <param name="baudrate" value="$(var baudrate)"/>
         <param name="serial_port" value="$(var serial_port)"/>

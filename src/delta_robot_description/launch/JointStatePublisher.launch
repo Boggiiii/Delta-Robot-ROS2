@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--Write a launch file to start the JointStatePublisherGUI, RobotStatePublisher and Rviz2-->
+<!-- Model viewer: move the joints by hand, without any serial node -->
 <launch>
 
     <node pkg="joint_state_publisher_gui" exec="joint_state_publisher_gui" name="joint_state_publisher_gui"/>

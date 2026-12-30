@@ -210,7 +210,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link2.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -283,7 +283,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link3.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -329,7 +329,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link4.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -402,7 +402,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link5.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -448,7 +448,7 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link6.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link1.STL" />
       </geometry>
     </collision>
   </link>

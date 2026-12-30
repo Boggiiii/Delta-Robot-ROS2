@@ -1,14 +1,14 @@
-#Goal
+# Goal: via points [mm], as three arrays of the same length (at least 1)
 float64[] x
 float64[] y
 float64[] z
 ---
-#Result
+# Result: final measured position [mm]
 float64 x
 float64 y
 float64 z
 ---
-#Feedback
+# Feedback: current setpoint [mm] and the index of the via point it heads toward
 float64 x
 float64 y
 float64 z
