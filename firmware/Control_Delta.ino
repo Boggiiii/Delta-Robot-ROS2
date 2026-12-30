@@ -15,7 +15,7 @@ void setup() {
   servo3.attach(7);
   Serial.begin(115200);
   // Bounds readStringUntil() on a truncated frame; the default 1000 ms would
-  // stall the loop for a full second. A 16-byte command takes ~1.4 ms.
+  // stall the loop for a full second. A 17-byte command takes ~1.5 ms.
   Serial.setTimeout(20);
   servo1.write(0);
   servo2.write(0);

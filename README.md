@@ -165,7 +165,7 @@ The `serial` library needs no callout — it is vendored in `src/` and built by 
 ### Build
 
 ```bash
-cd ROS2_Delta_Robot
+cd Delta-Robot-ROS2    # the folder you cloned
 colcon build
 source install/setup.bash    # required in every terminal after building
 ```
@@ -181,11 +181,12 @@ colcon test-result --verbose
 
 The tests check the kinematics in both directions, the spline, and that every goal in [`example_trajectories.txt`](example_trajectories.txt) stays within the motor range. They need no hardware or simulator.
 
-To look for likely bugs with `clang-tidy` (rules in [`.clang-tidy`](.clang-tidy)):
+To look for likely bugs with `clang-tidy` (rules in [`test/clang-tidy.yaml`](src/delta_robot_serial/test/clang-tidy.yaml)):
 
 ```bash
 colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-clang-tidy -p build/delta_robot_serial --quiet src/delta_robot_serial/src/*.cpp src/delta_robot_serial/test/*.cpp
+clang-tidy -p build/delta_robot_serial --config-file=src/delta_robot_serial/test/clang-tidy.yaml --quiet \
+  src/delta_robot_serial/src/*.cpp src/delta_robot_serial/test/*.cpp
 ```
 
 ### Run (simulation — no hardware needed)

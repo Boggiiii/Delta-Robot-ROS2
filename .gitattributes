@@ -2,7 +2,6 @@
 * text=auto eol=lf
 *.STL binary
 *.png binary
-*.pdf binary
 
 # Exclude third-party code from GitHub's language statistics
 src/serial/** linguist-vendored -text
