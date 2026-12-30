@@ -61,7 +61,7 @@ Orange is the command path (setpoints out); teal is the state path (measurement 
 |------|-------------|
 | `ikin_server` | Provides the `/ikin_server` service. Computes inverse kinematics per arm (α = 0°, 120°, 240°) using a Weierstrass half-angle substitution. Writes motor angles to serial. Rejects NaN (unreachable) solutions. |
 | `delta_joint_pub` | Reads motor angles from serial, runs forward kinematics, publishes `sensor_msgs/JointState` on `/joint_states`. |
-| `trajPlan_actionServer` | Action server for `/trajectory_plan`. Fits a natural cubic spline through via points, samples it with a quintic smoothstep time law (`s(τ) = 10τ³ − 15τ⁴ + 6τ⁵`), and streams setpoints through the IK service. |
+| `trajectory_plan_server` | Action server for `/trajectory_plan`. Fits a natural cubic spline through via points, samples it with a quintic smoothstep time law (`s(τ) = 10τ³ − 15τ⁴ + 6τ⁵`), and streams setpoints through the IK service. |
 | `pseudo_arduino` | Simulation-only. Creates a `socat` PTY pair and emulates the Arduino with a 1°/cycle slew rate. |
 
 ### Interfaces
@@ -233,7 +233,7 @@ ros2 launch delta_robot_description ArduinoTraj.launch serial_port:=/dev/ttyUSB1
 Because `pseudo_arduino` backgrounds a `socat` process, fully stop a launch before relaunching:
 
 ```bash
-pkill -f trajPlan_action_server; pkill -f pseudo_arduino; pkill socat
+pkill -f trajectory_plan_server; pkill -f pseudo_arduino; pkill socat
 ros2 daemon stop
 ```
 

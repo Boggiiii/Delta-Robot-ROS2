@@ -9,5 +9,5 @@
         <arg name="serial_port" value="$(var serial_port)"/>
     </include>
 
-    <node pkg="delta_robot_serial" exec="trajPlan_action_server" name="trajectory_plan_server"/>
+    <node pkg="delta_robot_serial" exec="trajectory_plan_server" name="trajectory_plan_server"/>
 </launch>

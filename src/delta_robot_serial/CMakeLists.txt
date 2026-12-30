@@ -39,18 +39,18 @@ add_executable(ikin_server src/ikin_server.cpp)
 ament_target_dependencies(ikin_server "rclcpp" "serial" "sensor_msgs")
 install(TARGETS ikin_server DESTINATION lib/${PROJECT_NAME})
 
-add_library(trajPlan_actionServer src/trajPlan_actionServer.cpp)
-ament_target_dependencies(trajPlan_actionServer "rclcpp" "rclcpp_action" "rclcpp_components" "sensor_msgs")
+add_library(trajectory_plan_component src/trajectory_plan_server.cpp)
+ament_target_dependencies(trajectory_plan_component "rclcpp" "rclcpp_action" "rclcpp_components" "sensor_msgs")
 
 # Typesupport linking (keep existing line, add this target too)
 rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} rosidl_typesupport_cpp)
 target_link_libraries(ikin_server "${cpp_typesupport_target}")
-target_link_libraries(trajPlan_actionServer "${cpp_typesupport_target}")
+target_link_libraries(trajectory_plan_component "${cpp_typesupport_target}")
 
 # Register as component node
-rclcpp_components_register_node(trajPlan_actionServer PLUGIN "TrajectoryPlanServer" EXECUTABLE trajPlan_action_server)
+rclcpp_components_register_node(trajectory_plan_component PLUGIN "TrajectoryPlanServer" EXECUTABLE trajectory_plan_server)
 
 # Install the library
-install(TARGETS trajPlan_actionServer ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
+install(TARGETS trajectory_plan_component ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
 
 ament_package()
