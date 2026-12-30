@@ -51,7 +51,7 @@ TEST(CubicSpline, TwoPointsGiveAStraightLine) {
     EXPECT_NEAR(p[2], -102.5, 1e-9);
 }
 
-// The goals of example_trajectories.txt, each from home. The spline overshoots
+// The goals of example_trajectories.md, each from home. The spline overshoots
 // its points, so the whole path is checked, with the planner's 0.5 deg margin.
 TEST(ExampleGoals, StayWithinTheMotorRange) {
     struct Goal { std::vector<double> x, y, z; };

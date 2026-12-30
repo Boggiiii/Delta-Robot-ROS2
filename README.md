@@ -179,7 +179,7 @@ colcon test --packages-select delta_robot_serial delta_robot_description
 colcon test-result --verbose
 ```
 
-The tests check the kinematics in both directions, the spline, and that every goal in [`example_trajectories.txt`](example_trajectories.txt) stays within the motor range. They need no hardware or simulator.
+The tests check the kinematics in both directions, the spline, and that every goal in [`example_trajectories.md`](example_trajectories.md) stays within the motor range. They need no hardware or simulator.
 
 To look for likely bugs with `clang-tidy` (rules in [`test/clang-tidy.yaml`](src/delta_robot_serial/test/clang-tidy.yaml)):
 
@@ -203,7 +203,7 @@ ros2 action send_goal /trajectory_plan delta_robot_serial/action/PosTraj \
 
 The server runs one goal at a time and rejects any goal sent while another is running. To redirect the robot, cancel the current goal and wait for its result before sending the new one.
 
-More tested goals are in [`example_trajectories.txt`](example_trajectories.txt).
+More tested goals are in [`example_trajectories.md`](example_trajectories.md).
 
 Call the IK service directly. This also moves the robot, without the path check:
 ```bash
