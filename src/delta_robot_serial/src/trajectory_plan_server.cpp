@@ -7,7 +7,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
@@ -24,9 +23,6 @@
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <spline_trajectory.h>
 
-using std::placeholders::_1;
-using std::placeholders::_2;
-
 class TrajectoryPlanServer : public rclcpp::Node {
 public:
     using Ikin = delta_robot_serial::srv::Ikin;
@@ -37,7 +33,7 @@ public:
         : Node("trajectory_plan_server", options) {
         // Registered before declaring, so it also checks values given at startup.
         param_callback_ = this->add_on_set_parameters_callback(
-            std::bind(&TrajectoryPlanServer::check_parameters, this, _1));
+            [](const std::vector<rclcpp::Parameter>& parameters) { return check_parameters(parameters); });
         declare_positive_parameter("move_duration_s", 3.0,
             "Shortest streaming time of a move [s]. Stretched if the joint speed limit needs longer.");
         declare_positive_parameter("max_joint_speed_deg_s", 45.0,
@@ -46,9 +42,11 @@ public:
         action_server_ = rclcpp_action::create_server<PosTraj>(
             this,
             "trajectory_plan",
-            std::bind(&TrajectoryPlanServer::handle_goal, this, _1, _2),
-            std::bind(&TrajectoryPlanServer::handle_cancel, this, _1),
-            std::bind(&TrajectoryPlanServer::handle_accepted, this, _1));
+            [this](const rclcpp_action::GoalUUID&, const std::shared_ptr<const PosTraj::Goal>& goal) {
+                return handle_goal(*goal);
+            },
+            [this](const std::shared_ptr<GoalHandlePosTraj>&) { return handle_cancel(); },
+            [this](const std::shared_ptr<GoalHandlePosTraj>& goal_handle) { handle_accepted(goal_handle); });
         RCLCPP_INFO(this->get_logger(), "trajectory plan server started!");
 
         ikin_client_ = this->create_client<Ikin>("ikin_server");
@@ -61,12 +59,12 @@ public:
         rclcpp::SubscriptionOptions joint_options;
         joint_options.callback_group = joint_group_;
         joint_sub_ = this->create_subscription<sensor_msgs::msg::JointState>("joint_states", 1,
-            std::bind(&TrajectoryPlanServer::handle_joint_state, this, _1), joint_options);
+            [this](const sensor_msgs::msg::JointState& msg) { handle_joint_state(msg); }, joint_options);
         joint_executor_.add_callback_group(joint_group_, this->get_node_base_interface());
     }
 
 private:
-    enum class Outcome { Succeeded, Aborted, Canceled };
+    enum class Outcome : uint8_t { Succeeded, Aborted, Canceled };
 
     // One setpoint [mm] and the index of the via point it heads toward.
     struct Waypoint { double x, y, z; uint32_t via_index; };
@@ -107,7 +105,7 @@ private:
         this->declare_parameter(name, value, descriptor);
     }
 
-    rcl_interfaces::msg::SetParametersResult check_parameters(const std::vector<rclcpp::Parameter>& parameters) {
+    static rcl_interfaces::msg::SetParametersResult check_parameters(const std::vector<rclcpp::Parameter>& parameters) {
         rcl_interfaces::msg::SetParametersResult result;
         result.successful = true;
         for (const auto& parameter : parameters) {
@@ -122,14 +120,13 @@ private:
         return result;
     }
 
-    rclcpp_action::GoalResponse handle_goal(const rclcpp_action::GoalUUID&,
-                                            const std::shared_ptr<const PosTraj::Goal>& goal) {
-        if (goal->x.empty() ||
-            goal->x.size() != goal->y.size() ||
-            goal->x.size() != goal->z.size()) {
+    rclcpp_action::GoalResponse handle_goal(const PosTraj::Goal& goal) {
+        if (goal.x.empty() ||
+            goal.x.size() != goal.y.size() ||
+            goal.x.size() != goal.z.size()) {
             RCLCPP_ERROR(this->get_logger(),
                 "Rejecting goal: x/y/z must be non-empty and equal length (got %zu/%zu/%zu)",
-                goal->x.size(), goal->y.size(), goal->z.size());
+                goal.x.size(), goal.y.size(), goal.z.size());
             return rclcpp_action::GoalResponse::REJECT;
         }
         // One goal at a time: to redirect the robot, a client must cancel and
@@ -140,11 +137,11 @@ private:
         }
         RCLCPP_INFO(this->get_logger(),
             "Received goal request with %zu via point(s), ending at (%.1f, %.1f, %.1f)",
-            goal->x.size(), goal->x.back(), goal->y.back(), goal->z.back());
+            goal.x.size(), goal.x.back(), goal.y.back(), goal.z.back());
         return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
     }
 
-    rclcpp_action::CancelResponse handle_cancel(const std::shared_ptr<GoalHandlePosTraj>&) {
+    rclcpp_action::CancelResponse handle_cancel() {
         RCLCPP_INFO(this->get_logger(), "Received request to cancel goal");
         return rclcpp_action::CancelResponse::ACCEPT;
     }
@@ -154,7 +151,7 @@ private:
         // is never called and the flag would stay set forever.
         goal_active_ = true;
         // This callback must return quickly, so the goal runs in its own thread.
-        std::thread{std::bind(&TrajectoryPlanServer::execute, this, _1), goal_handle}.detach();
+        std::thread([this, goal_handle] { execute(goal_handle); }).detach();
     }
 
     void execute(const std::shared_ptr<GoalHandlePosTraj>& goal_handle) {
@@ -299,7 +296,7 @@ private:
     // Checks the whole path and returns the shortest duration [s] that respects
     // the joint speed limit, or nothing if the path must be refused. Joint speed
     // scales with 1/duration, so the peak over tau in [0, 1] is enough.
-    std::optional<double> min_duration(const CubicSpline& spline, double length, double max_speed_deg_s) {
+    std::optional<double> min_duration(const Path& path, double max_speed_deg_s) {
         const int steps = 2000;
         std::array<double, 3> previous{};
         double max_step_deg = 0.0;
@@ -307,7 +304,7 @@ private:
         double highest = 90.0;
         for (int i = 0; i <= steps; ++i) {
             std::array<double, 3> angles{};
-            if (!motor_angles(spline.evaluate(smoothstep(static_cast<double>(i) / steps) * length), angles)) {
+            if (!motor_angles(path.spline.evaluate(smoothstep(static_cast<double>(i) / steps) * path.length()), angles)) {
                 return std::nullopt;
             }
             for (size_t arm = 0; arm < 3; ++arm) {
@@ -327,17 +324,16 @@ private:
 
     // Fits the path from the measured position through the goal's via points.
     Path fit_path(const PosTraj::Goal& goal) const {
-        std::vector<double> xs{position_[0]}, ys{position_[1]}, zs{position_[2]};
-        xs.insert(xs.end(), goal.x.begin(), goal.x.end());
-        ys.insert(ys.end(), goal.y.begin(), goal.y.end());
-        zs.insert(zs.end(), goal.z.begin(), goal.z.end());
-
+        std::vector<std::array<double, 3>> points{position_};
         std::vector<double> knots{0.0};
-        for (size_t k = 1; k < xs.size(); ++k) {
-            knots.push_back(knots.back() +
-                std::hypot(xs[k] - xs[k - 1], ys[k] - ys[k - 1], zs[k] - zs[k - 1]));
+        for (size_t i = 0; i < goal.x.size(); ++i) {
+            const auto previous = points.back();
+            points.push_back({goal.x[i], goal.y[i], goal.z[i]});
+            knots.push_back(knots.back() + std::hypot(goal.x[i] - previous[0],
+                                                      goal.y[i] - previous[1],
+                                                      goal.z[i] - previous[2]));
         }
-        CubicSpline spline(knots, xs, ys, zs);
+        CubicSpline spline(knots, points);
         return {std::move(knots), std::move(spline)};
     }
 
@@ -369,7 +365,7 @@ private:
 
         const double move_duration_s = this->get_parameter("move_duration_s").as_double();
         const double max_speed_deg_s = this->get_parameter("max_joint_speed_deg_s").as_double();
-        const auto t_min = min_duration(path.spline, path.length(), max_speed_deg_s);
+        const auto t_min = min_duration(path, max_speed_deg_s);
         if (!t_min) return {};
         const double duration = std::max(move_duration_s, *t_min);
         if (duration > MAX_DURATION_S) {

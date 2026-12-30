@@ -21,14 +21,17 @@ class CubicSpline {
 public:
     // t: knot parameters, size P, strictly increasing (coincident knots are
     //    tolerated but contribute a zero-length segment).
-    // x/y/z: per-axis values at each knot, size P.
+    // points: {x, y, z} at each knot, size P.
     // P must be at least 1: empty input is not checked here (the action server
     // rejects empty goals).
-    CubicSpline(const std::vector<double>& t,
-                const std::vector<double>& x,
-                const std::vector<double>& y,
-                const std::vector<double>& z)
+    CubicSpline(const std::vector<double>& t, const std::vector<std::array<double, 3>>& points)
         : t_(t) {
+        std::vector<double> x, y, z;
+        for (const auto& point : points) {
+            x.push_back(point[0]);
+            y.push_back(point[1]);
+            z.push_back(point[2]);
+        }
         build_axis(x, cx_);
         build_axis(y, cy_);
         build_axis(z, cz_);

@@ -6,13 +6,17 @@
 
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdint>
-#include <cstdlib>
 #include <functional>
 #include <iomanip>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <system_error>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <rclcpp/rclcpp.hpp>
 #include <serial_connection.h>
 
@@ -24,15 +28,17 @@ public:
             std::bind(&PseudoArduino::timer_callback, this));
     }
 
-    // Starts socat in the background and opens the Arduino's end of the pair.
+    ~PseudoArduino() override {
+        if (socat_pid_ > 0) {
+            kill(socat_pid_, SIGTERM);
+            waitpid(socat_pid_, nullptr, 0);
+        }
+    }
+
+    // Starts socat and opens the Arduino's end of the pair.
     // The computer's end, socatpty1, is opened by delta_joint_pub and ikin_server.
     bool connect() {
-        std::ostringstream command;
-        command << "socat -d -d pty,b" << baudrate_ << ",link=$HOME/socatpty1 "
-                << "pty,b" << baudrate_ << ",link=$HOME/socatpty2 &";
-        if (std::system(command.str().c_str()) != 0) {
-            RCLCPP_WARN(this->get_logger(), "Could not start socat");
-        }
+        if (!start_socat()) return false;
         return open_serial_port(port_, "$(env HOME)/socatpty2", baudrate_, this->get_logger());
     }
 
@@ -41,12 +47,38 @@ private:
 
     int64_t baudrate_;
     rclcpp::TimerBase::SharedPtr timer_;
+    pid_t socat_pid_ = 0;
     serial::Serial port_;
     // A command can arrive split, so what follows the last '\n' is an incomplete
     // frame. Never clear this at the end of a cycle.
     std::string rx_buffer_;
     double target_deg_[3] = {0.0, 0.0, 0.0};
     double current_deg_[3] = {0.0, 0.0, 0.0};
+
+    // Runs socat, which links the two virtual ports, until this node is destroyed.
+    bool start_socat() {
+        const std::string pty = "pty,b" + std::to_string(baudrate_) + ",link=";
+        std::string arguments[] = {"socat", "-d", "-d",
+            pty + expand_home("$(env HOME)/socatpty1"),
+            pty + expand_home("$(env HOME)/socatpty2")};
+        char* argv[] = {arguments[0].data(), arguments[1].data(), arguments[2].data(),
+                        arguments[3].data(), arguments[4].data(), nullptr};
+
+        // In its own process group, so that Ctrl-C does not cut the connection
+        // while the other nodes are still stopping.
+        posix_spawnattr_t attributes;
+        posix_spawnattr_init(&attributes);
+        posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
+        const int error = posix_spawnp(&socat_pid_, "socat", nullptr, &attributes, argv, environ);
+        posix_spawnattr_destroy(&attributes);
+        if (error != 0) {
+            socat_pid_ = 0;
+            RCLCPP_ERROR(this->get_logger(), "Could not start socat (%s). Is it installed?",
+                std::generic_category().message(error).c_str());
+            return false;
+        }
+        return true;
+    }
 
     void timer_callback() {
         read_command();

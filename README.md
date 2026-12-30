@@ -181,6 +181,13 @@ colcon test-result --verbose
 
 The tests check the kinematics in both directions, the spline, and that every goal in [`example_trajectories.txt`](example_trajectories.txt) stays within the motor range. They need no hardware or simulator.
 
+To look for likely bugs with `clang-tidy` (rules in [`.clang-tidy`](.clang-tidy)):
+
+```bash
+colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+clang-tidy -p build/delta_robot_serial --quiet src/delta_robot_serial/src/*.cpp src/delta_robot_serial/test/*.cpp
+```
+
 ### Run (simulation — no hardware needed)
 
 ```bash
@@ -249,7 +256,7 @@ ros2 launch delta_robot_description ArduinoTraj.launch serial_port:=/dev/ttyUSB1
 
 ## Housekeeping
 
-Because `pseudo_arduino` backgrounds a `socat` process, fully stop a launch before relaunching:
+Stopping a launch with Ctrl-C also stops the `socat` process behind the virtual serial link. If a program was killed or a launch did not stop cleanly, clean up before relaunching:
 
 ```bash
 pkill -f trajectory_plan_server; pkill -f pseudo_arduino; pkill socat

@@ -15,7 +15,8 @@
 // without a launch file.
 inline std::string expand_home(const std::string& port_name) {
     const std::string variable = "$(env HOME)";
-    const char* home = std::getenv("HOME");
+    // Only unsafe if another thread changes the environment, which no node does.
+    const char* home = std::getenv("HOME");  // NOLINT(concurrency-mt-unsafe)
     if (home == nullptr || port_name.rfind(variable, 0) != 0) {
         return port_name;
     }
