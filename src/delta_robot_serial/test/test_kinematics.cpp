@@ -14,11 +14,11 @@ static void solve_arms(const double position[3], double angles_deg[3]) {
 }
 
 TEST(Kinematics, PositionSurvivesTheRoundTrip) {
-    for (double x = -30.0; x <= 30.0; x += 5.0) {
-        for (double y = -30.0; y <= 30.0; y += 5.0) {
-            for (double z = -122.0; z <= -108.0; z += 2.0) {
+    for (int x = -30; x <= 30; x += 5) {
+        for (int y = -30; y <= 30; y += 5) {
+            for (int z = -122; z <= -108; z += 2) {
                 SCOPED_TRACE(testing::Message() << x << ", " << y << ", " << z);
-                const double position[3] = {x, y, z};
+                const double position[3] = {double(x), double(y), double(z)};
                 double angles_deg[3];
                 solve_arms(position, angles_deg);
                 const auto joints = direct_kinematics(angles_deg);

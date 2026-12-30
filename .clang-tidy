@@ -1,0 +1,13 @@
+# Likely bugs and wasted work only; style is left out on purpose.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  concurrency-*,
+  performance-*,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-slicing,
+  misc-unused-parameters,
+  modernize-use-override
+# Only report on this project's headers, not ROS or the vendored serial library.
+HeaderFilterRegex: 'delta_robot_serial/include/[^/]*\.h$'

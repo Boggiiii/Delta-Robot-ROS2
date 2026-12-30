@@ -123,7 +123,7 @@ private:
     }
 
     rclcpp_action::GoalResponse handle_goal(const rclcpp_action::GoalUUID&,
-                                            std::shared_ptr<const PosTraj::Goal> goal) {
+                                            const std::shared_ptr<const PosTraj::Goal>& goal) {
         if (goal->x.empty() ||
             goal->x.size() != goal->y.size() ||
             goal->x.size() != goal->z.size()) {

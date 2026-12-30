@@ -13,8 +13,8 @@ TEST(Smoothstep, StartsAndStopsSmoothly) {
     const double h = 1e-4;
     EXPECT_NEAR(smoothstep(h) / h, 0.0, 1e-6);                  // speed at the start
     EXPECT_NEAR((1.0 - smoothstep(1.0 - h)) / h, 0.0, 1e-6);    // speed at the end
-    for (double tau = 0.0; tau < 1.0; tau += 0.01) {
-        EXPECT_LE(smoothstep(tau), smoothstep(tau + 0.01));
+    for (int i = 0; i < 100; ++i) {
+        EXPECT_LE(smoothstep(i / 100.0), smoothstep((i + 1) / 100.0));
     }
 }
 

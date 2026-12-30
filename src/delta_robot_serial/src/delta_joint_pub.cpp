@@ -44,7 +44,7 @@ public:
 private:
     static constexpr size_t FRAME_SIZE = 18;  // "J:AA.A,BB.B,CC.C\r\n"
 
-    int baudrate_;
+    int64_t baudrate_;
     std::string port_name_;
     serial::Serial port_;
     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr publisher_;
@@ -85,10 +85,8 @@ private:
 };
 
 int main(int argc, char** argv) {
-    rclcpp::init(argc, argv);
-    auto node = std::make_shared<DeltaJointPub>();
-    if (!node->connect()) return -1;
-    rclcpp::spin(node);
-    rclcpp::shutdown();
-    return 0;
+    return run_serial_node(argc, argv, "delta_joint_pub", [] {
+        auto node = std::make_shared<DeltaJointPub>();
+        return node->connect() ? node : nullptr;
+    });
 }

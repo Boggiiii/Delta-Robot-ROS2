@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <functional>
 #include <iomanip>
@@ -38,7 +39,7 @@ public:
 private:
     static constexpr double STEP_DEG = 1.0;  // per 20 ms cycle, so 50 deg/s
 
-    int baudrate_;
+    int64_t baudrate_;
     rclcpp::TimerBase::SharedPtr timer_;
     serial::Serial port_;
     // A command can arrive split, so what follows the last '\n' is an incomplete
@@ -118,10 +119,8 @@ private:
 };
 
 int main(int argc, char** argv) {
-    rclcpp::init(argc, argv);
-    auto node = std::make_shared<PseudoArduino>();
-    if (!node->connect()) return -1;
-    rclcpp::spin(node);
-    rclcpp::shutdown();
-    return 0;
+    return run_serial_node(argc, argv, "pseudo_arduino", [] {
+        auto node = std::make_shared<PseudoArduino>();
+        return node->connect() ? node : nullptr;
+    });
 }

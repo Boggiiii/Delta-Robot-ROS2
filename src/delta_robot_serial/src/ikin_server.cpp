@@ -2,6 +2,7 @@
 // motor angles are written to the serial port.
 
 #include <cmath>
+#include <cstdint>
 #include <iomanip>
 #include <memory>
 #include <sstream>
@@ -51,16 +52,14 @@ void handle_request(const std::shared_ptr<Ikin::Request>& request,
 }
 
 int main(int argc, char** argv) {
-    rclcpp::init(argc, argv);
-    auto node = rclcpp::Node::make_shared("ikin_server");
-    auto service = node->create_service<Ikin>("/ikin_server", &handle_request);
+    // Kept here so it lives as long as the node: a node does not own its services.
+    rclcpp::Service<Ikin>::SharedPtr service;
+    return run_serial_node(argc, argv, "ikin_server", [&service] {
+        auto node = rclcpp::Node::make_shared("ikin_server");
+        service = node->create_service<Ikin>("/ikin_server", &handle_request);
 
-    const int baudrate = node->declare_parameter("baudrate", 115200);
-    const std::string port_name = node->declare_parameter("serial_port", "$(env HOME)/socatpty1");
-    if (!open_serial_port(port, port_name, baudrate, node->get_logger())) return -1;
-
-    rclcpp::spin(node);
-    rclcpp::shutdown();
-    port.close();
-    return 0;
+        const int64_t baudrate = node->declare_parameter("baudrate", 115200);
+        const std::string port_name = node->declare_parameter("serial_port", "$(env HOME)/socatpty1");
+        return open_serial_port(port, port_name, baudrate, node->get_logger()) ? node : nullptr;
+    });
 }
