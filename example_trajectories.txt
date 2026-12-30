@@ -73,7 +73,7 @@ ros2 action send_goal /trajectory_plan delta_robot_serial/action/PosTraj \
 ------------------------------------------------------------------------
 5. Diagonal descent (3 via points)
    Moves diagonally across x-y while descending in z.
-   Reached ≈ (−26.0, −24.6, −120.6)
+   Reached ≈ (−24.1, −23.1, −92.4)
 ------------------------------------------------------------------------
 ros2 action send_goal /trajectory_plan delta_robot_serial/action/PosTraj \
   "{x: [0,20,-25], y: [0,20,-25], z: [-120,-110,-90]}" \

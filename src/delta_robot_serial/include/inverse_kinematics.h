@@ -67,7 +67,7 @@ inline void inverse_kinematics(double position[], double alpha_i_deg, double phi
         return;
     }
 
-    phi[1] = rad2deg( 2*atan2( B - sqrt(disc_b), A + C_b ) );
+    phi[1] = rad2deg( 2*atan2( B + sqrt(disc_b), A + C_b ) );
     phi[1] -= phi[0];
     while (phi[1] > 180.0) phi[1] -= 360.0;
     while (phi[1] <= -180.0) phi[1] += 360.0;

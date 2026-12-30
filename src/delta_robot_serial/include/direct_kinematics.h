@@ -59,7 +59,7 @@ inline std::vector<double> direct_kinematics(double angles[3]) {//the angles' un
     double a2=((z_B1-z_B2)*y_B3+(z_B3-z_B1)*y_B2)/delta;
     double a1= ((z_B2-z_B1)*(x_B1-x_B3)+(z_B3-z_B1)*(x_B2-x_B1))/delta;
     double Cq=pow(b1,2)+pow(b2+x_B1,2)+ pow(z_B1,2)- pow(l_dl_i,2);
-    double Bq=2*(a1+a2*(b2+x_B1)-z_B1);
+    double Bq=2*(a1*b1+a2*(b2+x_B1)-z_B1);
     double Aq=pow(a1,2)+ pow(a2,2)+1;
 
     double pz=(-Bq-sqrt(pow(Bq,2)-4*Aq*Cq))/(2*Aq);
