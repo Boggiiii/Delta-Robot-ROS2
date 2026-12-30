@@ -3,17 +3,7 @@
 
 #include <cmath>
 #include <vector>
-#include <Eigen>
 #include <delta_geometry.h>
-
-// Rotation matrix around the z axis by alpha_i radians.
-inline Eigen::Matrix3d getR_alpha(double alpha_i) {
-    Eigen::Matrix3d R;
-    R << cos(alpha_i), -sin(alpha_i), 0,
-         sin(alpha_i), cos(alpha_i), 0,
-         0, 0, 1;
-    return R;
-}
 
 // Computes the full joint state from the three motor angles (in degrees).
 // The platform position is the lower intersection of three spheres of radius
@@ -29,26 +19,21 @@ inline std::vector<double> direct_kinematics(double angles[3]) {
     double phi1_2 = angles[1]*M_PI/180.0;
     double phi1_3 = angles[2]*M_PI/180.0;
 
-    Eigen::Vector3d i_rB1;
-    Eigen::Vector3d i_rB2;
-    Eigen::Vector3d i_rB3;
-    i_rB1 << a_i-b_i+l_pl_i*cos(phi1_1), 0, -l_pl_i*sin(phi1_1);
-    i_rB2 << a_i-b_i+l_pl_i*cos(phi1_2), 0, -l_pl_i*sin(phi1_2);
-    i_rB3 << a_i-b_i+l_pl_i*cos(phi1_3), 0, -l_pl_i*sin(phi1_3);
+    // Shifted elbow of each arm, in the arm's own plane: distance outwards...
+    double r1 = a_i-b_i+l_pl_i*cos(phi1_1);
+    double r2 = a_i-b_i+l_pl_i*cos(phi1_2);
+    double r3 = a_i-b_i+l_pl_i*cos(phi1_3);
 
-    Eigen::Vector3d rB1 = getR_alpha(alpha_1)*i_rB1;
-    Eigen::Vector3d rB2 = getR_alpha(alpha_2)*i_rB2;
-    Eigen::Vector3d rB3 = getR_alpha(alpha_3)*i_rB3;
-
-    double x_B1 = rB1[0];
-    double y_B1 = rB1[1];
-    double z_B1 = rB1[2];
-    double x_B2 = rB2[0];
-    double y_B2 = rB2[1];
-    double z_B2 = rB2[2];
-    double x_B3 = rB3[0];
-    double y_B3 = rB3[1];
-    double z_B3 = rB3[2];
+    // ...and rotated around the base z axis to the arm's position.
+    double x_B1 = r1*cos(alpha_1);
+    double y_B1 = r1*sin(alpha_1);
+    double z_B1 = -l_pl_i*sin(phi1_1);
+    double x_B2 = r2*cos(alpha_2);
+    double y_B2 = r2*sin(alpha_2);
+    double z_B2 = -l_pl_i*sin(phi1_2);
+    double x_B3 = r3*cos(alpha_3);
+    double y_B3 = r3*sin(alpha_3);
+    double z_B3 = -l_pl_i*sin(phi1_3);
 
     double w1 = pow(x_B1,2)+pow(y_B1,2)+pow(z_B1,2);
     double w2 = pow(x_B2,2)+pow(y_B2,2)+pow(z_B2,2);
@@ -71,13 +56,13 @@ inline std::vector<double> direct_kinematics(double angles[3]) {
     joint_states.push_back(py/1000);
     joint_states.push_back(pz/1000);
     joint_states.push_back(phi1_1);
-    joint_states.push_back(atan2(-pz-l_pl_i*sin(phi1_1), px*cos(alpha_1)+py*sin(alpha_1)-i_rB1[0]) - phi1_1);
+    joint_states.push_back(atan2(-pz-l_pl_i*sin(phi1_1), px*cos(alpha_1)+py*sin(alpha_1)-r1) - phi1_1);
     joint_states.push_back(acos((px*sin(alpha_1)-py*cos(alpha_1))/l_dl_i));
     joint_states.push_back(phi1_2);
-    joint_states.push_back(atan2(-pz-l_pl_i*sin(phi1_2), px*cos(alpha_2)+py*sin(alpha_2)-i_rB2[0]) - phi1_2);
+    joint_states.push_back(atan2(-pz-l_pl_i*sin(phi1_2), px*cos(alpha_2)+py*sin(alpha_2)-r2) - phi1_2);
     joint_states.push_back(acos((px*sin(alpha_2)-py*cos(alpha_2))/l_dl_i));
     joint_states.push_back(phi1_3);
-    joint_states.push_back(atan2(-pz-l_pl_i*sin(phi1_3), px*cos(alpha_3)+py*sin(alpha_3)-i_rB3[0]) - phi1_3);
+    joint_states.push_back(atan2(-pz-l_pl_i*sin(phi1_3), px*cos(alpha_3)+py*sin(alpha_3)-r3) - phi1_3);
     joint_states.push_back(acos((px*sin(alpha_3)-py*cos(alpha_3))/l_dl_i));
 
     // Convert the second distal angle of each arm to the URDF joint convention.

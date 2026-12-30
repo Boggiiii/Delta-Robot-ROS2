@@ -24,7 +24,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   LIBRARY_NAME ${PROJECT_NAME}
 )
 
-include_directories(include ${Boost_INCLUDE_DIRS} include/Eigen)
+include_directories(include)
 
 # Executables
 add_executable(pseudo_arduino src/pseudo_arduino.cpp)
