@@ -1,3 +1,4 @@
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <thread>
@@ -33,7 +34,6 @@ class TrajectoryPlanServer : public rclcpp::Node {
                 std::bind(&TrajectoryPlanServer::handle_accepted, this, _1));
 
             action_feedback_ = std::make_shared<PosTraj::Feedback>();
-            action_result_ = std::make_shared<PosTraj::Result>();
 
             RCLCPP_INFO(this->get_logger(),"trajectory plan server started!");
 
@@ -66,7 +66,6 @@ class TrajectoryPlanServer : public rclcpp::Node {
         // action server
         rclcpp_action::Server<PosTraj>::SharedPtr action_server_;
         PosTraj::Feedback::SharedPtr action_feedback_;
-        PosTraj::Result::SharedPtr action_result_;
 
         // Ikin service client
         rclcpp::Client<delta_robot_serial::srv::Ikin>::SharedPtr ikin_client_;
@@ -88,6 +87,9 @@ class TrajectoryPlanServer : public rclcpp::Node {
         // Add a flag to the class
         bool state_received_ = false;
 
+        // True from acceptance until the goal's thread is done with the shared state.
+        std::atomic<bool> goal_active_{false};
+
         rclcpp_action::GoalResponse handle_goal(const rclcpp_action::GoalUUID & uuid,
                                                 std::shared_ptr<const PosTraj::Goal> goal) {
             (void)uuid;
@@ -99,6 +101,12 @@ class TrajectoryPlanServer : public rclcpp::Node {
                 RCLCPP_ERROR(this->get_logger(),
                     "Rejecting goal: x/y/z must be non-empty and equal length (got %zu/%zu/%zu)",
                     goal->x.size(), goal->y.size(), goal->z.size());
+                return rclcpp_action::GoalResponse::REJECT;
+            }
+            // One goal at a time: to redirect the robot, a client must cancel and
+            // wait for the cancelled goal's result before sending a new goal.
+            if (goal_active_) {
+                RCLCPP_WARN(this->get_logger(), "Rejecting goal: another goal is still running");
                 return rclcpp_action::GoalResponse::REJECT;
             }
             RCLCPP_INFO(this->get_logger(),
@@ -115,24 +123,38 @@ class TrajectoryPlanServer : public rclcpp::Node {
 
         void handle_accepted(const std::shared_ptr<GoalHandlePosTraj> goal_handle) {
             using namespace std::placeholders;
+            // Set here, not in handle_goal: if sending the acceptance times out, this
+            // is never called and the flag would stay set forever.
+            goal_active_ = true;
             // this needs to return quickly to avoid blocking the executor, so spin up a new thread
             std::thread{std::bind(&TrajectoryPlanServer::executeCB, this, _1), goal_handle}.detach();
+        }
+
+        // Ends the goal with succeed, abort or canceled. Must be the thread's last
+        // use of the node's shared state.
+        void finish(const std::shared_ptr<GoalHandlePosTraj> & goal_handle,
+                    void (GoalHandlePosTraj::*end_goal)(PosTraj::Result::SharedPtr),
+                    const PosTraj::Result::SharedPtr & result) {
+            // Cleared first so a client that reacts to the result at once is not rejected.
+            goal_active_ = false;
+            ((*goal_handle).*end_goal)(result);
         }
 
         void executeCB(const std::shared_ptr<GoalHandlePosTraj> goal_handle) {
             const auto goal = goal_handle->get_goal();
             rclcpp::Rate rate(f_);
+            auto action_result = std::make_shared<PosTraj::Result>();
 
             auto trajectory = generate_trajectory(goal->x, goal->y, goal->z);
 
             if (trajectory.empty()) {
-                goal_handle->abort(action_result_);
+                finish(goal_handle, &GoalHandlePosTraj::abort, action_result);
                 return;
             }
 
             for (auto &waypoint : trajectory) {
                 if (goal_handle->is_canceling()) {
-                    goal_handle->canceled(action_result_);
+                    finish(goal_handle, &GoalHandlePosTraj::canceled, action_result);
                     return;
                 }
 
@@ -144,7 +166,7 @@ class TrajectoryPlanServer : public rclcpp::Node {
 
                 if (future.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
                     RCLCPP_ERROR(this->get_logger(), "IK request timed out");
-                    goal_handle->abort(action_result_);
+                    finish(goal_handle, &GoalHandlePosTraj::abort, action_result);
                     return;
                 }
 
@@ -167,7 +189,7 @@ class TrajectoryPlanServer : public rclcpp::Node {
                     rate.sleep();
                 } else {
                     RCLCPP_ERROR(this->get_logger(), "Invalid IK response");
-                    goal_handle->abort(action_result_);
+                    finish(goal_handle, &GoalHandlePosTraj::abort, action_result);
                     return;
                 }
             }
@@ -188,7 +210,7 @@ class TrajectoryPlanServer : public rclcpp::Node {
                     executor.spin_once(std::chrono::milliseconds(10));
                     if (std::chrono::steady_clock::now() > timeout) {
                         RCLCPP_ERROR(this->get_logger(), "Timeout waiting for position");
-                        goal_handle->abort(action_result_);
+                        finish(goal_handle, &GoalHandlePosTraj::abort, action_result);
                         return;
                     }
                 }
@@ -201,10 +223,10 @@ class TrajectoryPlanServer : public rclcpp::Node {
                 RCLCPP_INFO(this->get_logger(), "Convergence error: %.2f mm", error);
 
                 if (error <= tolerance) {
-                    action_result_->x = state_x;
-                    action_result_->y = state_y;
-                    action_result_->z = state_z;
-                    goal_handle->succeed(action_result_);
+                    action_result->x = state_x;
+                    action_result->y = state_y;
+                    action_result->z = state_z;
+                    finish(goal_handle, &GoalHandlePosTraj::succeed, action_result);
                     RCLCPP_INFO(this->get_logger(), "Goal reached within tolerance");
                     return;
                 }
@@ -218,10 +240,10 @@ class TrajectoryPlanServer : public rclcpp::Node {
                 "Failed to converge. Final error: %.2f mm. Position: (%.1f, %.1f, %.1f)",
                 sqrt(pow(goal_x - state_x, 2) + pow(goal_y - state_y, 2) + pow(goal_z - state_z, 2)),
                 state_x, state_y, state_z);
-            action_result_->x = state_x;
-            action_result_->y = state_y;
-            action_result_->z = state_z;
-            goal_handle->abort(action_result_);
+            action_result->x = state_x;
+            action_result->y = state_y;
+            action_result->z = state_z;
+            finish(goal_handle, &GoalHandlePosTraj::abort, action_result);
 
         }
         // Build a dense, smooth trajectory that passes through the supplied via

@@ -167,6 +167,8 @@ ros2 action send_goal /trajectory_plan delta_robot_serial/action/PosTraj \
   "{x: [30,30,-30,-30], y: [0,30,30,0], z: [-110,-112,-112,-110]}" --feedback
 ```
 
+The server runs one goal at a time and rejects any goal sent while another is running. To redirect the robot, cancel the current goal and wait for its result before sending the new one.
+
 Call the IK service directly:
 ```bash
 ros2 service call /ikin_server delta_robot_serial/srv/Ikin "{x: 0.0, y: 0.0, z: -110.0}"
