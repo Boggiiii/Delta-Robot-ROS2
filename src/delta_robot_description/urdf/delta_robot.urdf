@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- This URDF was automatically created by SolidWorks to URDF Exporter! -->
 <robot name="delta_robot">
+  <!-- Matched to figures/delta_robot_photo.png. The rods get their colors from distal_link_colored.dae -->
+  <material name="blue_plastic">
+    <color rgba="0.08 0.33 0.85 1" />
+  </material>
   <link name="base_footprint"/>
 
   <joint name="base" type="fixed">
@@ -21,9 +25,7 @@
       <geometry>
         <mesh filename="package://delta_robot_description/meshes/base_link.STL" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
+      <material name="blue_plastic" />
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -52,9 +54,7 @@
       <geometry>
         <mesh filename="package://delta_robot_description/meshes/proximal_link1.STL" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
+      <material name="blue_plastic" />
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -97,11 +97,8 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link1.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link_colored.dae" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -162,9 +159,7 @@
       <geometry>
         <mesh filename="package://delta_robot_description/meshes/platform_link.STL" />
       </geometry>
-      <material name="">
-        <color rgba="0.79216 0.81961 0.93333 1" />
-      </material>
+      <material name="blue_plastic" />
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -209,11 +204,8 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link2.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link_colored.dae" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -242,9 +234,7 @@
       <geometry>
         <mesh filename="package://delta_robot_description/meshes/proximal_link1.STL" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
+      <material name="blue_plastic" />
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -287,11 +277,8 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link3.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link_colored.dae" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -336,11 +323,8 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link4.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link_colored.dae" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -369,9 +353,7 @@
       <geometry>
         <mesh filename="package://delta_robot_description/meshes/proximal_link1.STL" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
+      <material name="blue_plastic" />
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -414,11 +396,8 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link5.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link_colored.dae" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -463,11 +442,8 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="package://delta_robot_description/meshes/distal_link6.STL" />
+        <mesh filename="package://delta_robot_description/meshes/distal_link_colored.dae" />
       </geometry>
-      <material name="">
-        <color rgba="0.75294 0.75294 0.75294 1" />
-      </material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0" />
