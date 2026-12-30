@@ -1,54 +1,14 @@
-#include <serial/serial.h>
 #include <string>
-#include <regex>
-#include <iostream>
 #include <sstream>
 #include <iomanip>
 #include <cmath>
-#include <cstdlib>
-#include <chrono>
-#include <thread>
 #include <rclcpp/rclcpp.hpp>
 #include <inverse_kinematics.h>
+#include <serial_connection.h>
 #include <delta_robot_serial/srv/ikin.hpp>
 
 using namespace std;
 static serial::Serial sp;
-void setSerialPort(string serial_port, int baudrate) {
-    // If pseudo node, we use port home/socatpty1 instead of /dev/xyz
-    if (serial_port.find("socatpty1") != string::npos) {
-        string homepath = getenv("HOME");
-        regex match("\\$\\(env HOME\\)");
-        serial_port = regex_replace(serial_port, match, homepath);
-    }
-    serial::Timeout to = serial::Timeout::simpleTimeout(100);//create a timeout instance
-    sp.setTimeout(to);//give the timeout to serial
-    sp.setPort(serial_port);//Set the name of the serial port to be opened
-    sp.setBaudrate(baudrate);//Set the baud rate for serial communication
-}
-// Retries because pseudo_arduino creates the socat PTY symlinks asynchronously:
-// on a cold start this node can get here before $HOME/socatpty1 exists.
-bool connectToArduino() {
-    const int max_attempts = 50;  // ~5 s at 100 ms per attempt
-    auto logger = rclcpp::get_logger("ikin");
-    RCLCPP_INFO_STREAM(logger, "Trying to open serial port: " << sp.getPort());
-    for (int attempt = 0; attempt < max_attempts && rclcpp::ok(); attempt++) {
-        try {
-            sp.open();//open the serial
-        } catch(serial::IOException& e) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            continue;
-        }
-        if(sp.isOpen()){
-            RCLCPP_INFO_STREAM(logger, "serial port is opened.");
-            return true;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    RCLCPP_ERROR_STREAM(logger, "Unable to open port " << sp.getPort()
-        << " after " << max_attempts << " attempts.");
-    return false;
-}
 void sendToSerial(double mot1, double mot2, double mot3) {
     if (isnan(mot1) || isnan(mot2) || isnan(mot3))
     {
@@ -114,9 +74,7 @@ int main(int argc, char** argv) {
     node->get_parameter("baudrate",baudrate);
     node->get_parameter("serial_port",serial_port);
 
-    setSerialPort(serial_port, baudrate);
-
-    if(!connectToArduino()) return -1;
+    if(!open_serial_port(sp, serial_port, baudrate, node->get_logger())) return -1;
 
     //spin
     rclcpp::spin(node);

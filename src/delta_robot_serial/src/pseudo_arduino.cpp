@@ -4,7 +4,7 @@
 
 #include <stdlib.h>
 #include <rclcpp/rclcpp.hpp>
-#include <serial/serial.h>
+#include <serial_connection.h>
 #include <string>
 
 #include <iostream>
@@ -12,7 +12,6 @@
 #include <sstream>
 #include <iomanip>
 #include <chrono>
-#include <thread>
 using namespace std;
 // Mock angles of the virtual delta robot in degrees (initial value at 0°,0°,0°)
 double target_angle[3] = {0, 0, 0};
@@ -47,13 +46,6 @@ public:
     {
         timer = this->create_wall_timer(std::chrono::milliseconds(20), std::bind(&PseudoArduino::timer_callback, this));
         baudrate_ = this->declare_parameter("baudrate", 115200);
-        char *pathvar;
-        pathvar = getenv("HOME");
-        string home_path=pathvar;
-        serial::Timeout to = serial::Timeout::simpleTimeout(100);//create a timeout instance
-        sp2.setTimeout(to);//give the timeout to serial
-        sp2.setPort(home_path+"/socatpty2");//pseudo serial port on arduino
-        sp2.setBaudrate(baudrate_);//Set the baud rate for serial communication
     }
 
     int baudrate() const { return baudrate_; }
@@ -137,23 +129,7 @@ int main(int argc, char** argv) {
               << "pty,b" << node->baudrate() << ",link=$HOME/socatpty2 &";
     system(socat_cmd.str().c_str());//open a pair of pseudo serial ports
 
-    // The PTY symlinks may not exist yet, so retry opening for a few seconds.
-    const int max_attempts = 50;  // ~5 s at 100 ms per attempt
-    bool port_open = false;
-    for (int attempt = 0; attempt < max_attempts && rclcpp::ok(); attempt++) {
-        try {
-            sp2.open();//open the serial
-            port_open = true;
-            break;
-        } catch(serial::IOException& e) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        }
-    }
-    if(!port_open) {
-        RCLCPP_ERROR_STREAM(node->get_logger(),"Unable to open port.");
-        return -1;
-    }
-    RCLCPP_INFO_STREAM(node->get_logger(),"serial port is opened.");
+    if (!open_serial_port(sp2, "$(env HOME)/socatpty2", node->baudrate(), node->get_logger())) return -1;
 
     //spin
     rclcpp::spin(node);

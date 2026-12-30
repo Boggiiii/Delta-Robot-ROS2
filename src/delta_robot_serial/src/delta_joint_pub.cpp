@@ -1,13 +1,10 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <direct_kinematics.h>
-#include <iostream>
-#include <serial/serial.h>
+#include <serial_connection.h>
 #include <vector>
 #include <string>
-#include <regex>
 #include <chrono>
-#include <thread>
 // Import the rclcpp, joint_state and the direct_kinematics header
 
 using namespace std;
@@ -24,41 +21,6 @@ std::vector<string> deltaLinkNames = {"platform_base_x",
     "proximal_base3",
     "distal_proximal_5_y",
     "distal_proximal_5_x"};
-void setSerialPort(string serial_port, int baudrate) {
-    // If pseudo node, we use port home/socatpty1 instead of /dev/xyz
-    if (serial_port.find("socatpty1") != string::npos) {
-        string homepath = getenv("HOME");
-        regex match("\\$\\(env HOME\\)");
-        serial_port = regex_replace(serial_port, match, homepath);
-    }
-    serial::Timeout to = serial::Timeout::simpleTimeout(100);//create a timeout instance
-    sp.setTimeout(to);//give the timeout to serial
-    sp.setPort(serial_port);//Set the name of the serial port to be opened
-    sp.setBaudrate(baudrate);//Set the baud rate for serial communication
-}
-// Retries because pseudo_arduino creates the socat PTY symlinks asynchronously:
-// exiting on the first failure left /joint_states unpublished and RViz untransformed.
-bool connectToArduino() {
-    const int max_attempts = 50;  // ~5 s at 100 ms per attempt
-    auto logger = rclcpp::get_logger("delta_joint_pub");
-    RCLCPP_INFO_STREAM(logger, "Trying to open serial port: " << sp.getPort());
-    for (int attempt = 0; attempt < max_attempts && rclcpp::ok(); attempt++) {
-        try {
-            sp.open();//open the serial
-        } catch(serial::IOException& e) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            continue;
-        }
-        if(sp.isOpen()){
-            RCLCPP_INFO_STREAM(logger, "serial port is opened.");
-            return true;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    RCLCPP_ERROR_STREAM(logger, "Unable to open port " << sp.getPort()
-        << " after " << max_attempts << " attempts.");
-    return false;
-}
 bool readDeltaAngles(double fAngles[3]) {
     size_t n = sp.available();//Get the number of bytes in the buffer
     if(n != 0) {
@@ -97,14 +59,6 @@ class DeltaJointPub : public rclcpp::Node
             this->declare_parameter("baudrate", 115200);
             this->declare_parameter("serial_port", "$(env HOME)/socatpty1");
 
-            int baudrate;
-            std::string serial_port;
-
-            this->get_parameter("baudrate", baudrate);
-            this->get_parameter("serial_port", serial_port);
-
-            setSerialPort(serial_port, baudrate);
-
             publisher_ = this->create_publisher<sensor_msgs::msg::JointState>("joint_states", 10);
             timer_ = this->create_wall_timer(20ms, std::bind(&DeltaJointPub::timer_callback, this));
         }
@@ -133,7 +87,8 @@ int main(int argc, char** argv) {
     rclcpp::init(argc, argv);
     auto node = std::make_shared<DeltaJointPub>();
 
-    if(!connectToArduino()) return -1;
+    if(!open_serial_port(sp, node->get_parameter("serial_port").as_string(),
+        node->get_parameter("baudrate").as_int(), node->get_logger())) return -1;
 
     rclcpp::spin(node);
     rclcpp::shutdown();
