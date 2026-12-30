@@ -3,24 +3,24 @@
 <package format="3">
   <name>delta_robot_serial</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="flug@todo.todo">flug</maintainer>
-  <license>TODO: License declaration</license>
+  <description>Serial communication, kinematics, IK service and trajectory-planning action server for a 3-DOF delta robot</description>
+  <maintainer email="51467813+DrFlugS@users.noreply.github.com">Felipe Boggi</maintainer>
+  <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>rclcpp</depend>
   <depend>serial</depend>
   <depend>sensor_msgs</depend>
-    
+
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
   <exec_depend>rosidl_default_runtime</exec_depend>
   <depend>std_msgs</depend>
   <member_of_group>rosidl_interface_packages</member_of_group>
-  
+
   <depend>rclcpp_action</depend>
   <depend>rclcpp_components</depend>
   <depend>action_msgs</depend>
-  
+
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 

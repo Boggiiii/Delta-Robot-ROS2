@@ -9,7 +9,6 @@
 #include <chrono>
 #include <thread>
 // Import the rclcpp, joint_state and the direct_kinematics header
-// Add your code here
 
 using namespace std;
 serial::Serial sp;
@@ -88,28 +87,27 @@ bool readDeltaAngles(double fAngles[3]) {
 // Write the DeltaJointPub class
 // In the constructor, set the baudrate and serial_port parameters and instantiate the necessary objects for publishing JointStates
 // In the publishing loop, read the delta angles, calculate the direct_kinematics and populate the JointState message to publish
-// Add your code here
 
 class DeltaJointPub : public rclcpp::Node
 {
     public:
         DeltaJointPub() : Node("DeltaJointPub")
         {
-        this->declare_parameter("baudrate", 115200);
-        this->declare_parameter("serial_port", "$(env HOME)/socatpty1");
+            this->declare_parameter("baudrate", 115200);
+            this->declare_parameter("serial_port", "$(env HOME)/socatpty1");
 
-        int baudrate;
-        std::string serial_port;
+            int baudrate;
+            std::string serial_port;
 
-        this->get_parameter("baudrate", baudrate);
-        this->get_parameter("serial_port", serial_port);
+            this->get_parameter("baudrate", baudrate);
+            this->get_parameter("serial_port", serial_port);
 
-        setSerialPort(serial_port, baudrate);
+            setSerialPort(serial_port, baudrate);
 
-        publisher_ = this->create_publisher<sensor_msgs::msg::JointState>("joint_states", 10);
-        timer_ = this->create_wall_timer(20ms, std::bind(&DeltaJointPub::timer_callback, this));
+            publisher_ = this->create_publisher<sensor_msgs::msg::JointState>("joint_states", 10);
+            timer_ = this->create_wall_timer(20ms, std::bind(&DeltaJointPub::timer_callback, this));
         }
-    
+
     private:
         void timer_callback()
         {
@@ -131,7 +129,6 @@ class DeltaJointPub : public rclcpp::Node
 
 int main(int argc, char** argv) {
     // Initialize rclcpp, create the node, connect to the Arduino and spin the node until shutdown (don't forget to close the serial port before returning)
-    // Add your code here
     rclcpp::init(argc, argv);
     auto node = std::make_shared<DeltaJointPub>();
 

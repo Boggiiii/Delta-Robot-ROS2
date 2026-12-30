@@ -14,7 +14,7 @@
         <param name="baudrate" value="$(var baudrate)"/>
         <param name="serial_port" value="$(var serial_port)"/>
     </node>
-    
+
     <node pkg="delta_robot_serial" exec="ikin_server" name="ikin_server">
         <param name="baudrate" value="$(var baudrate)"/>
         <param name="serial_port" value="$(var serial_port)"/>

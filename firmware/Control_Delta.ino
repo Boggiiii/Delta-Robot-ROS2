@@ -63,7 +63,7 @@ void loop() {
   sprintf(s,"%2d",servo3.read());
   Serial.print(s);
   Serial.println("");
-  inputText = ""; //clear the string for next time use 
+  inputText = ""; //clear the string for next time use
   delay(20); // wait 20 ms
 }
 
@@ -72,8 +72,8 @@ void string2double(String str, double* numbers, int size) {
   int startIndex = 0;
   int endIndex = str.indexOf(',');
   int index = 0;
-  
-  // Extract numbers and conver them into double
+
+  // Extract numbers and convert them into double
   while (endIndex != -1 && index < size) {
     char c_a[str.substring(startIndex, endIndex).length() + 1];
     str.substring(startIndex, endIndex).toCharArray(c_a, sizeof(c_a));
@@ -81,7 +81,7 @@ void string2double(String str, double* numbers, int size) {
     startIndex = endIndex + 1;
     endIndex = str.indexOf(',', startIndex);
   }
-  
+
   // Convert the last number
   if (index < size) {
     char c_a[str.substring(startIndex).length() + 1];

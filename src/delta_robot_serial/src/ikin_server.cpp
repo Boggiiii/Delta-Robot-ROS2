@@ -65,7 +65,6 @@ void sendToSerial(double mot1, double mot2, double mot3) {
 }
 
 // Unpack the request, calculate the inverse kinematics, send the angles to the Arduino and fill the response
-// Add your code here
 
 void callback(
     const std::shared_ptr<delta_robot_serial::srv::Ikin::Request> &req,
@@ -106,7 +105,6 @@ int main(int argc, char** argv) {
     auto node = rclcpp::Node::make_shared("ikin_server");
     auto server = node->create_service<delta_robot_serial::srv::Ikin>("/ikin_server", &callback);
     // Create the inverse kinematics service
-    // Add your code here
     node->declare_parameter("baudrate", 115200);
     node->declare_parameter("serial_port", "$(env HOME)/socatpty1");
 

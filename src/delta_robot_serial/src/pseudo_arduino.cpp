@@ -15,7 +15,6 @@
 #include <thread>
 using namespace std;
 // Mock angles of the virtual delta robot in degrees (initial value at 0°,0°,0°)
-// Enter your code here
 double target_angle[3] = {0, 0, 0};
 // Persistent across ticks: a command can arrive split, so the tail after the
 // last '\n' is an incomplete frame. Never clear this at the end of a callback.

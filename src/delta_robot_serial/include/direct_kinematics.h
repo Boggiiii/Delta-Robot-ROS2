@@ -13,7 +13,6 @@ using namespace Eigen;
 
 inline Matrix3d getR_alpha(double alpha_i) {
     // Create a 3D Rotation around the z axis of alpha_i radians
-    // Enter your code here
     Matrix3d R;
     R << cos(alpha_i), -sin(alpha_i), 0,
          sin(alpha_i), cos(alpha_i), 0,

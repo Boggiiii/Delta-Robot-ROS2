@@ -17,7 +17,6 @@
 #include <delta_robot_serial/srv/ikin.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
 // Import the communication message headers and enable DLL nodes
-// Add your code here
 
 using namespace std::placeholders;
 class TrajectoryPlanServer : public rclcpp::Node {
@@ -121,7 +120,6 @@ class TrajectoryPlanServer : public rclcpp::Node {
         }
 
         void executeCB(const std::shared_ptr<GoalHandlePosTraj> goal_handle) {
-            // Add your code here
             const auto goal = goal_handle->get_goal();
             rclcpp::Rate rate(f_);
 
@@ -327,5 +325,4 @@ class TrajectoryPlanServer : public rclcpp::Node {
         }
 };
 
-// Add your code here
 RCLCPP_COMPONENTS_REGISTER_NODE(TrajectoryPlanServer)

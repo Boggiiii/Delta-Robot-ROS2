@@ -8,7 +8,7 @@ The stack includes serial communication, inverse/forward kinematics, a trajector
   <img src="figures/delta_robot_photo.png" width="70%" alt="Fully assembled delta robot wired to the Arduino UNO"/>
 </p>
 <p align="center">
-  <em>fully assembled delta robot.</em>
+  <em>Fully assembled delta robot.</em>
 </p>
 
 ---
@@ -30,7 +30,7 @@ flowchart TD
   B["trajectory_plan_server<br/>cubic spline + quintic time law"]
   C["ikin_server<br/>x,y,z → 3 motor angles (deg)"]
   D["serial write<br/>m1, m2, m3 + LF"]
-  E["Arduino / pseudo_arduino<br/>clamp 0–90°, servo.write"]
+  E["Arduino / pseudo_arduino<br/>reject outside 0–90°, servo.write"]
   F["delta_joint_pub<br/>J:AA,BB,CC — 12-byte frame"]
   G["direct_kinematics<br/>3 angles → 12 joint values"]
   H["/joint_states (m, rad)"]

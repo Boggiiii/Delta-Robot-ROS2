@@ -14,9 +14,10 @@ prepended automatically as the first knot, so the spline always starts
 from wherever the end-effector happens to be.
 
 All trajectories below were validated on the PseudoArduino sim; each
-reaches SUCCEEDED with via_index advancing 0 → n−1.  They stay inside a
-conservative reachable envelope (x, y within ±30 mm; z from −108 to
-−122 mm).  Home position at motor-angle 0° is approximately
+reaches SUCCEEDED with via_index advancing 0 → n−1.  Goals 1–4 stay
+inside a conservative reachable envelope (x, y within ±30 mm; z from
+−108 to −122 mm); goal 5 is also reachable but ends above it, at
+z = −90.  Home position at motor-angle 0° is approximately
 (0, 0, −72.7) mm.
 
 Prerequisites
