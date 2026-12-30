@@ -62,16 +62,17 @@ bool connectToArduino() {
 bool readDeltaAngles(double fAngles[3]) {
     size_t n = sp.available();//Get the number of bytes in the buffer
     if(n != 0) {
-        uint8_t buffer[12];
-        if (n == 12) {//check if the length of the buffer data is correct
+        uint8_t buffer[18];
+        if (n == 18) {//check if the length of the buffer data is correct
             sp.read(buffer, n);//read the data
-            if (buffer[0] == 74 && buffer[1] == 58) {//if the begin of the buffer is "J:", J's ascii is 74, and :'s ascii is 58
-                // Slice the two-digit angle fields directly from the buffer
-                // (no intermediate vector allocation): "J:AA,BB,CC\r\n"
+            // The comma positions also reject the older whole-degree frames.
+            if (buffer[0] == 'J' && buffer[1] == ':' && buffer[6] == ',' && buffer[11] == ',') {
+                // Slice the four-character angle fields directly from the buffer
+                // (no intermediate vector allocation): "J:AA.A,BB.B,CC.C\r\n"
                 char* cbuf = reinterpret_cast<char*>(buffer);
-                string sAngle1(cbuf + 2, 2);
-                string sAngle2(cbuf + 5, 2);
-                string sAngle3(cbuf + 8, 2);
+                string sAngle1(cbuf + 2, 4);
+                string sAngle2(cbuf + 7, 4);
+                string sAngle3(cbuf + 12, 4);
                 fAngles[0] = stof(sAngle1);
                 fAngles[1] = stof(sAngle2);
                 fAngles[2] = stof(sAngle3);

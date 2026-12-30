@@ -30,8 +30,8 @@ flowchart TD
   B["trajectory_plan_server<br/>cubic spline + quintic time law"]
   C["ikin_server<br/>x,y,z → 3 motor angles (deg)"]
   D["serial write<br/>m1, m2, m3 + LF"]
-  E["Arduino / pseudo_arduino<br/>reject outside 0–90°, servo.write"]
-  F["delta_joint_pub<br/>J:AA,BB,CC — 12-byte frame"]
+  E["Arduino / pseudo_arduino<br/>reject outside 0–90°, writeMicroseconds"]
+  F["delta_joint_pub<br/>J:AA.A,BB.B,CC.C — 18-byte frame"]
   G["direct_kinematics<br/>3 angles → 12 joint values"]
   H["/joint_states (m, rad)"]
   I["robot_state_publisher → RViz"]
@@ -125,7 +125,7 @@ Before moving, the server runs the inverse kinematics over the whole path. If a 
 - **Microcontroller**: Arduino UNO — firmware in [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino)
 - **Actuators**: 3× SG90 servo motors (PWM range 544–1500 µs, constrained to 0–90°)
 - **Robot**: 3-DOF delta parallel mechanism
-- **Serial protocol**: 115200 baud, host sends `"m1, m2, m3\n"` (deg), Arduino echoes `J:AA,BB,CC\r\n`
+- **Serial protocol**: 115200 baud, host sends `"m1, m2, m3\n"` (deg), Arduino echoes `J:AA.A,BB.B,CC.C\r\n`
 
 Geometry constants: proximal link 50 mm, distal link 93 mm, base offset 28 mm, platform offset 20 mm. The kinematics read these from [`include/delta_geometry.h`](src/delta_robot_serial/include/delta_geometry.h).
 
@@ -265,7 +265,7 @@ All real-robot launch files default to `/dev/ttyUSB0`. If your board enumerated 
 
 ### The real robot reports positions but never moves
 
-Check that the flashed firmware is current. Earlier versions of [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino) parsed commands and echoed servo positions but never called `servo.write()`, so the arm reported a plausible state while standing still. Re-flash and confirm the servos are on pins 5, 6 and 7 with adequate power — an UNO's 5 V rail cannot drive three SG90s under load, so use a separate supply with a common ground.
+Check that the flashed firmware is current. Firmware that echoes whole degrees (`J:AA,BB,CC`) no longer matches `delta_joint_pub`: `/joint_states` stays silent and the planner aborts every goal. Earlier versions of [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino) parsed commands and echoed servo positions but never called `servo.write()`, so the arm reported a plausible state while standing still. Re-flash and confirm the servos are on pins 5, 6 and 7 with adequate power — an UNO's 5 V rail cannot drive three SG90s under load, so use a separate supply with a common ground.
 
 ---
 

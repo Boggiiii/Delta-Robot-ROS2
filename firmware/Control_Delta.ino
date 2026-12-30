@@ -22,6 +22,17 @@ void setup() {
   servo3.write(0);
 }
 
+// Same 0-180 deg to pulse mapping as Servo::write(), without its whole-degree
+// steps: 1 us is about 0.1 deg.
+int degToUs(double angle_deg) {
+  return (int)lround(MIN_PULSE_WIDTH + angle_deg * (MAX_PULSE_WIDTH - MIN_PULSE_WIDTH) / 180.0);
+}
+
+// Commanded angle; Servo::read() would round down to a whole degree.
+double readDeg(Servo &servo) {
+  return (servo.readMicroseconds() - MIN_PULSE_WIDTH) * 180.0 / (MAX_PULSE_WIDTH - MIN_PULSE_WIDTH);
+}
+
 void loop() {
   // Read one complete '\n'-terminated command. The old byte-at-a-time loop cost
   // ~160 ms per command, letting the 30 Hz host overflow the 64-byte RX buffer.
@@ -47,20 +58,21 @@ void loop() {
     } else if (phi_1<0. || phi_2<0. || phi_3<0. || phi_1>90. || phi_2>90. || phi_3>90.){
       // Outside the servos' mechanical range: ignore, hold the last position.
     } else {
-      servo1.write((int)lround(phi_1));
-      servo2.write((int)lround(phi_2));
-      servo3.write((int)lround(phi_3));
+      servo1.writeMicroseconds(degToUs(phi_1));
+      servo2.writeMicroseconds(degToUs(phi_2));
+      servo3.writeMicroseconds(degToUs(phi_3));
     }
   }
-  char s[4];
+  // Fixed 18-byte frame "J:AA.A,BB.B,CC.C\r\n"; sprintf has no %f on AVR.
+  char s[5];
   Serial.print("J:");
-  sprintf(s,"%2d",servo1.read());
+  dtostrf(readDeg(servo1), 4, 1, s);
   Serial.print(s);
   Serial.print(",");
-  sprintf(s,"%2d",servo2.read());
+  dtostrf(readDeg(servo2), 4, 1, s);
   Serial.print(s);
   Serial.print(",");
-  sprintf(s,"%2d",servo3.read());
+  dtostrf(readDeg(servo3), 4, 1, s);
   Serial.print(s);
   Serial.println("");
   inputText = ""; //clear the string for next time use

@@ -113,11 +113,11 @@ private:
         if (phi_1<0. || phi_2<0. || phi_3<0. || phi_1>90. || phi_2>90. || phi_3>90.){
         } else {
             stringstream datastream;
-            datastream << fixed << setprecision(0)
+            datastream << fixed << setprecision(1)
                 <<"J:"
-                << right << setw(2)<<phi_1 << ","
-                << right << setw(2)<<phi_2 << ","
-                << right << setw(2)<< phi_3 <<"\r\n";
+                << right << setw(4)<<phi_1 << ","
+                << right << setw(4)<<phi_2 << ","
+                << right << setw(4)<< phi_3 <<"\r\n";
             string data=datastream.str();
             sp2.write(data);
         }
