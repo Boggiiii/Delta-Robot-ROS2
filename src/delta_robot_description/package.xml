@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>delta_robot_description</name>
-  <version>0.0.0</version>
+  <version>1.0.0</version>
   <description>URDF, meshes, RViz configuration and launch files for a 3-DOF delta robot</description>
   <maintainer email="51467813+Boggiiii@users.noreply.github.com">Felipe Boggi</maintainer>
   <license>MIT</license>
