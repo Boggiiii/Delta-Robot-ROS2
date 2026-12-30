@@ -9,6 +9,9 @@
 #include <array>
 #include <cstdint>
 #include <future>
+#include <optional>
+#include <string>
+#include <inverse_kinematics.h>
 #include <spline_trajectory.h>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
@@ -25,6 +28,14 @@ class TrajectoryPlanServer : public rclcpp::Node {
         using PosTraj = delta_robot_serial::action::PosTraj;
         using GoalHandlePosTraj = rclcpp_action::ServerGoalHandle<PosTraj>;
         explicit TrajectoryPlanServer(const rclcpp::NodeOptions & options = rclcpp::NodeOptions()):Node("trajectory_plan_server",options) {
+            // Registered before declaring, so it also checks values given at startup.
+            param_callback_ = this->add_on_set_parameters_callback(
+                std::bind(&TrajectoryPlanServer::check_parameters, this, _1));
+            declare_positive_parameter("move_duration_s", 3.0,
+                "Shortest streaming time of a move [s]. Stretched if the joint speed limit needs longer.");
+            declare_positive_parameter("max_joint_speed_deg_s", 45.0,
+                "Highest planned motor speed [deg/s]. pseudo_arduino can follow 50.");
+
             //initialize action server
             this->action_server_ = rclcpp_action::create_server<PosTraj>(
                 this,
@@ -53,11 +64,6 @@ class TrajectoryPlanServer : public rclcpp::Node {
             joint_sub_ = this->create_subscription<sensor_msgs::msg::JointState>("joint_states", 1,
                                           std::bind(&TrajectoryPlanServer::jointCB,this,_1), so);
             executor.add_callback_group(cbgroup_,this->get_node_base_interface());
-
-            // Default state, in case no joint_states message has arrived yet
-            state_x = 0.0;
-            state_y = 0.0;
-            state_z = -110.0;
         }
     private:
         // A single sampled setpoint plus the supplied via point it heads toward.
@@ -76,19 +82,44 @@ class TrajectoryPlanServer : public rclcpp::Node {
         rclcpp::SubscriptionOptions so;
         rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_sub_;
         rclcpp::executors::SingleThreadedExecutor executor;
-        double state_x;
-        double state_y;
-        double state_z;
+        // Last measured position [mm], only valid after wait_for_position().
+        double state_x = 0.0;
+        double state_y = 0.0;
+        double state_z = 0.0;
 
         // Class members
-        double T_ = 3.0;
-        double f_ = 30.0;  // Hz — waypoint send rate; kept low so the pseudo-arduino (1°/cycle) can track
+        double f_ = 30.0;  // Hz, setpoint send rate. Sets the step size only; speed is limited by max_joint_speed_deg_s
+        static constexpr double RANGE_MARGIN_DEG = 0.5;  // tolerated outside the servos' 0-90 deg
+        static constexpr double MAX_DURATION_S = 600.0;  // bounds the number of samples
+        rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_callback_;
 
         // Add a flag to the class
         bool state_received_ = false;
 
         // True from acceptance until the goal's thread is done with the shared state.
         std::atomic<bool> goal_active_{false};
+
+        void declare_positive_parameter(const std::string& name, double value, const std::string& description) {
+            rcl_interfaces::msg::ParameterDescriptor descriptor;
+            descriptor.description = description;
+            descriptor.additional_constraints = "Finite and greater than zero";
+            this->declare_parameter(name, value, descriptor);
+        }
+
+        rcl_interfaces::msg::SetParametersResult check_parameters(const std::vector<rclcpp::Parameter>& parameters) {
+            rcl_interfaces::msg::SetParametersResult result;
+            result.successful = true;
+            for (const auto& parameter : parameters) {
+                const auto& name = parameter.get_name();
+                if (name != "move_duration_s" && name != "max_joint_speed_deg_s") continue;
+                const double value = parameter.as_double();
+                if (!std::isfinite(value) || value <= 0.0) {
+                    result.successful = false;
+                    result.reason = name + " must be finite and greater than zero";
+                }
+            }
+            return result;
+        }
 
         rclcpp_action::GoalResponse handle_goal(const rclcpp_action::GoalUUID & uuid,
                                                 std::shared_ptr<const PosTraj::Goal> goal) {
@@ -147,7 +178,7 @@ class TrajectoryPlanServer : public rclcpp::Node {
 
             auto trajectory = generate_trajectory(goal_handle, goal->x, goal->y, goal->z);
 
-            // Checked before empty(): a cancelled wait also returns no trajectory.
+            // Checked before empty(), which is also true for a cancelled wait.
             if (goal_handle->is_canceling()) {
                 finish(goal_handle, &GoalHandlePosTraj::canceled, action_result);
                 return;
@@ -158,6 +189,7 @@ class TrajectoryPlanServer : public rclcpp::Node {
                 return;
             }
 
+            rate.reset();  // planning took time; without this the first interval is skipped
             for (auto &waypoint : trajectory) {
                 if (goal_handle->is_canceling()) {
                     finish(goal_handle, &GoalHandlePosTraj::canceled, action_result);
@@ -210,20 +242,14 @@ class TrajectoryPlanServer : public rclcpp::Node {
             int attempts = 0;
 
             while (attempts < max_attempts) {
-                state_received_ = false;
-                auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-                while (!state_received_) {
-                    // Runs at least once per attempt, so it covers the outer loop too.
+                if (!wait_for_position(goal_handle, attempts == 0)) {
                     if (goal_handle->is_canceling()) {
                         finish(goal_handle, &GoalHandlePosTraj::canceled, action_result);
-                        return;
-                    }
-                    executor.spin_once(std::chrono::milliseconds(10));
-                    if (std::chrono::steady_clock::now() > timeout) {
+                    } else {
                         RCLCPP_ERROR(this->get_logger(), "Timeout waiting for position");
                         finish(goal_handle, &GoalHandlePosTraj::abort, action_result);
-                        return;
                     }
+                    return;
                 }
 
                 double err_x = goal_x - state_x;
@@ -257,31 +283,103 @@ class TrajectoryPlanServer : public rclcpp::Node {
             finish(goal_handle, &GoalHandlePosTraj::abort, action_result);
 
         }
+        // Waits up to 3 s for a new /joint_states message. False if none arrives or
+        // the goal is cancelled. discard_queued drops the message already waiting,
+        // which may be old: the subscription keeps it for as long as nothing spins.
+        bool wait_for_position(const std::shared_ptr<GoalHandlePosTraj>& goal_handle, bool discard_queued) {
+            if (discard_queued) {
+                executor.spin_some();
+            }
+            state_received_ = false;
+            const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            while (!state_received_) {
+                if (goal_handle->is_canceling() || std::chrono::steady_clock::now() > timeout) {
+                    return false;
+                }
+                executor.spin_once(std::chrono::milliseconds(10));
+            }
+            return true;
+        }
+
+        // Quintic time law: 0 to 1 with zero velocity and acceleration at both ends.
+        static double smoothstep(double tau) {
+            const double tau3 = tau * tau * tau;
+            const double tau4 = tau3 * tau;
+            const double tau5 = tau4 * tau;
+            return 10.0 * tau3 - 15.0 * tau4 + 6.0 * tau5;
+        }
+
+        // Fills the three motor angles [deg] for a position [mm]. Logs the reason
+        // and returns false if it is unreachable or too far outside 0-90 deg.
+        bool motor_angles(const std::array<double, 3>& p, std::array<double, 3>& angles_deg) {
+            const double alphas_deg[3] = {alpha_1_deg, alpha_2_deg, alpha_3_deg};
+            double position[3] = {p[0], p[1], p[2]};
+            for (size_t arm = 0; arm < 3; ++arm) {
+                double phi[3];
+                inverse_kinematics(position, alphas_deg[arm], phi);
+                if (!std::isfinite(phi[0])) {
+                    RCLCPP_ERROR(this->get_logger(),
+                        "Path is unreachable at (%.1f, %.1f, %.1f) mm; aborting before any motion",
+                        p[0], p[1], p[2]);
+                    return false;
+                }
+                if (phi[0] < -RANGE_MARGIN_DEG || phi[0] > 90.0 + RANGE_MARGIN_DEG) {
+                    RCLCPP_ERROR(this->get_logger(),
+                        "Path needs motor %zu at %.2f deg (allowed 0-90) at (%.1f, %.1f, %.1f) mm; "
+                        "aborting before any motion", arm + 1, phi[0], p[0], p[1], p[2]);
+                    return false;
+                }
+                angles_deg[arm] = phi[0];
+            }
+            return true;
+        }
+
+        // Checks the whole path and returns the shortest duration [s] that respects
+        // the joint speed limit, or nothing if the path must be refused. Joint speed
+        // scales with 1/duration, so the peak over tau in [0, 1] is enough.
+        std::optional<double> min_duration(const CubicSpline& spline, double length, double max_speed_deg_s) {
+            const int steps = 2000;
+            std::array<double, 3> previous{};
+            double max_step_deg = 0.0;
+            double lowest = 0.0;
+            double highest = 90.0;
+            for (int i = 0; i <= steps; ++i) {
+                std::array<double, 3> angles{};
+                if (!motor_angles(spline.evaluate(smoothstep((double)i / steps) * length), angles)) {
+                    return std::nullopt;
+                }
+                for (size_t arm = 0; arm < 3; ++arm) {
+                    if (i > 0) max_step_deg = std::max(max_step_deg, std::fabs(angles[arm] - previous[arm]));
+                    lowest = std::min(lowest, angles[arm]);
+                    highest = std::max(highest, angles[arm]);
+                }
+                previous = angles;
+            }
+            if (lowest < 0.0 || highest > 90.0) {
+                RCLCPP_WARN(this->get_logger(),
+                    "Path slightly exceeds the 0-90 deg motor range (%.2f to %.2f deg); "
+                    "the Arduino ignores those setpoints", lowest, highest);
+            }
+            return max_step_deg * steps / max_speed_deg_s;
+        }
+
         // Build a dense, smooth trajectory that passes through the supplied via
         // points (xs/ys/zs, length n) in order. The robot's current position is
         // prepended as knot 0 so the arm blends in from wherever it is; a natural
         // cubic spline is fitted through all knots and sampled with a single
         // quintic time-scaling (zero velocity at the very start and end).
-        // Returns an empty trajectory if the goal is cancelled while waiting for
-        // the current position.
+        // Returns an empty trajectory if the goal is cancelled, there is no position
+        // feedback, or the path is refused. Nothing has been sent to the robot yet.
         std::vector<Waypoint> generate_trajectory(const std::shared_ptr<GoalHandlePosTraj>& goal_handle,
                                                    const std::vector<double>& xs,
                                                    const std::vector<double>& ys,
                                                    const std::vector<double>& zs) {
-            state_received_ = false;
-
-            auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-            while (!state_received_) {
-                if (goal_handle->is_canceling()) {
-                    return {};
+            if (!wait_for_position(goal_handle, true)) {
+                if (!goal_handle->is_canceling()) {
+                    RCLCPP_ERROR(this->get_logger(),
+                        "No new /joint_states within 3 s; aborting before any motion");
                 }
-                executor.spin_once(std::chrono::milliseconds(10));
-                if (std::chrono::steady_clock::now() > timeout) {
-                    RCLCPP_WARN(this->get_logger(),
-                        "No joint state yet; planning from last known state (%.1f, %.1f, %.1f)",
-                        state_x, state_y, state_z);
-                    break;
-                }
+                return {};
             }
 
             const size_t n = xs.size();  // number of supplied via points
@@ -310,6 +408,8 @@ class TrajectoryPlanServer : public rclcpp::Node {
             if (L < 1e-6) {
                 // Already at the (single) target, or all via points coincide with
                 // the current position: emit one point to avoid 0/0 sampling.
+                std::array<double, 3> angles{};
+                if (!motor_angles({kx.back(), ky.back(), kz.back()}, angles)) return {};
                 trajectory.push_back({kx.back(), ky.back(), kz.back(),
                                       (uint32_t)(n - 1)});
                 RCLCPP_INFO(this->get_logger(), "Zero-length trajectory; single point");
@@ -318,21 +418,30 @@ class TrajectoryPlanServer : public rclcpp::Node {
 
             CubicSpline spline(t, kx, ky, kz);
 
-            double peak_vel = (15.0 / 8.0) * L / T_;
-            double max_step = peak_vel / f_;
-            int N = std::max((int)ceil(L / max_step), 2);
+            const double move_duration_s = this->get_parameter("move_duration_s").as_double();
+            const double max_speed_deg_s = this->get_parameter("max_joint_speed_deg_s").as_double();
+            const auto t_min = min_duration(spline, L, max_speed_deg_s);
+            if (!t_min) return {};
+            const double duration = std::max(move_duration_s, *t_min);
+            if (duration > MAX_DURATION_S) {
+                RCLCPP_ERROR(this->get_logger(),
+                    "Move would take %.1f s (limit %.0f s); aborting before any motion",
+                    duration, MAX_DURATION_S);
+                return {};
+            }
+            if (duration > move_duration_s) {
+                RCLCPP_WARN(this->get_logger(),
+                    "Move stretched from %.2f to %.2f s to keep joints at or below %.1f deg/s",
+                    move_duration_s, duration, max_speed_deg_s);
+            }
+            const int N = std::max((int)std::ceil(duration * f_), 2);
 
             RCLCPP_INFO(this->get_logger(),
-                "Trajectory: %zu via point(s), length %.1f mm, N: %d samples",
-                n, L, N);
+                "Trajectory: %zu via point(s), length %.1f mm, duration %.2f s, N: %d samples",
+                n, L, duration, N);
 
             for (int i = 1; i <= N; i++) {
-                double tau = (double)i / N;
-                double tau3 = tau * tau * tau;
-                double tau4 = tau3 * tau;
-                double tau5 = tau4 * tau;
-                double s = 10.0 * tau3 - 15.0 * tau4 + 6.0 * tau5;
-                double u = s * L;
+                double u = smoothstep((double)i / N) * L;
 
                 auto p = spline.evaluate(u);
 

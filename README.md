@@ -107,7 +107,16 @@ One honest caveat: a cubic spline can overshoot the convex hull of its knots. An
 
 Motion along the spline is timed by a quintic smoothstep, `s(τ) = 10τ³ − 15τ⁴ + 6τ⁵`, rather than a trapezoidal velocity profile. Its first *and* second derivatives vanish at both ends, so the servos see no step change in acceleration when the move starts or finishes. A trapezoidal profile is jerk-discontinuous at its corners, which geared SG90s transmit as an audible jolt.
 
-The time law is applied once across the entire path, not per segment — so the tool accelerates once at the start and decelerates once at the end, gliding through the intermediate via points instead of easing in and out of each. Its peak velocity, `15L/8T`, is also what sets the sample count: enough samples that no single control tick steps further than the servos can follow, even at the fastest point mid-move.
+The time law is applied once across the entire path, not per segment — so the tool accelerates once at the start and decelerates once at the end, gliding through the intermediate via points instead of easing in and out of each. Setpoints are sent at 30 Hz for the whole duration of the move.
+
+The duration comes from two parameters of `trajectory_plan_server`:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `move_duration_s` | 3.0 | Shortest streaming time of a move, in seconds |
+| `max_joint_speed_deg_s` | 45.0 | Highest planned motor speed, in degrees per second |
+
+Before moving, the server runs the inverse kinematics over the whole path. If a motor would exceed the speed limit, the move is stretched and a warning is logged. If a point is unreachable or a motor would leave its 0–90° range, the goal is aborted before anything is sent to the robot.
 
 ---
 
