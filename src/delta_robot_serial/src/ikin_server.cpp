@@ -1,85 +1,66 @@
-#include <string>
-#include <sstream>
-#include <iomanip>
-#include <cmath>
-#include <rclcpp/rclcpp.hpp>
-#include <inverse_kinematics.h>
-#include <serial_connection.h>
-#include <delta_robot_serial/srv/ikin.hpp>
+// Inverse kinematics service. Every reachable request also moves the robot: the
+// motor angles are written to the serial port.
 
-using namespace std;
-static serial::Serial sp;
-void sendToSerial(double mot1, double mot2, double mot3) {
-    if (isnan(mot1) || isnan(mot2) || isnan(mot3))
-    {
-        RCLCPP_WARN(rclcpp::get_logger("ikin"),
-            "Rejected angles: %.2f, %.2f, %.2f", mot1, mot2, mot3);
-    } else {
-        // The trailing '\n' is the only delimiter the consumers have; dropping
-        // it breaks framing in both pseudo_arduino and Control_Delta.ino.
-        stringstream datastream;
-        datastream << std::fixed << std::setprecision(1) << mot1 << ", " << mot2 << ", " << mot3 << "\n";
-        string data=datastream.str();
-        sp.write(data);
-    }
+#include <cmath>
+#include <iomanip>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <delta_robot_serial/srv/ikin.hpp>
+#include <inverse_kinematics.h>
+#include <rclcpp/rclcpp.hpp>
+#include <serial_connection.h>
+
+using Ikin = delta_robot_serial::srv::Ikin;
+
+static serial::Serial port;
+
+void send_angles(double motor_1_deg, double motor_2_deg, double motor_3_deg) {
+    // The trailing '\n' is the only delimiter the readers have: dropping it breaks
+    // both pseudo_arduino and Control_Delta.ino.
+    std::ostringstream command;
+    command << std::fixed << std::setprecision(1)
+            << motor_1_deg << ", " << motor_2_deg << ", " << motor_3_deg << "\n";
+    port.write(command.str());
 }
 
-// Unpack the request, calculate the inverse kinematics, send the angles to the Arduino and fill the response
-
-void callback(
-    const std::shared_ptr<delta_robot_serial::srv::Ikin::Request> &req,
-    const std::shared_ptr<delta_robot_serial::srv::Ikin::Response> &res)
-{
-    double position[3] = {req->x, req->y, req->z};
+void handle_request(const std::shared_ptr<Ikin::Request>& request,
+                    const std::shared_ptr<Ikin::Response>& response) {
+    const double position[3] = {request->x, request->y, request->z};
     double phi_1[3];
     double phi_2[3];
     double phi_3[3];
-
-    // Compute inverse kinematics
     inverse_kinematics(position, alpha_1_deg, phi_1);
     inverse_kinematics(position, alpha_2_deg, phi_2);
     inverse_kinematics(position, alpha_3_deg, phi_3);
 
     if (std::isnan(phi_1[0]) || std::isnan(phi_2[0]) || std::isnan(phi_3[0])) {
-        RCLCPP_WARN(
-            rclcpp::get_logger("ikin"),
-            "Inverse kinematics returned NaN. Request ignored."
-        );
-        // Propagate the failure so the client can detect it; leaving the
-        // response at its default 0.0 would look like a valid (0,0,0) angle.
-        res->phi_11 = std::nan("");
-        res->phi_21 = std::nan("");
-        res->phi_31 = std::nan("");
+        RCLCPP_WARN(rclcpp::get_logger("ikin_server"),
+            "Inverse kinematics returned NaN. Request ignored.");
+        // NaN tells the client it failed; the default 0.0 is a valid angle.
+        response->phi_11 = NAN;
+        response->phi_21 = NAN;
+        response->phi_31 = NAN;
         return;
     }
 
-    sendToSerial(phi_1[0], phi_2[0], phi_3[0]);
-
-    res->phi_11 = phi_1[0];
-    res->phi_21 = phi_2[0];
-    res->phi_31 = phi_3[0];
+    send_angles(phi_1[0], phi_2[0], phi_3[0]);
+    response->phi_11 = phi_1[0];
+    response->phi_21 = phi_2[0];
+    response->phi_31 = phi_3[0];
 }
 
 int main(int argc, char** argv) {
     rclcpp::init(argc, argv);
     auto node = rclcpp::Node::make_shared("ikin_server");
-    auto server = node->create_service<delta_robot_serial::srv::Ikin>("/ikin_server", &callback);
-    // Create the inverse kinematics service
-    node->declare_parameter("baudrate", 115200);
-    node->declare_parameter("serial_port", "$(env HOME)/socatpty1");
+    auto service = node->create_service<Ikin>("/ikin_server", &handle_request);
 
-    int baudrate;
-    string serial_port;
+    const int baudrate = node->declare_parameter("baudrate", 115200);
+    const std::string port_name = node->declare_parameter("serial_port", "$(env HOME)/socatpty1");
+    if (!open_serial_port(port, port_name, baudrate, node->get_logger())) return -1;
 
-    node->get_parameter("baudrate",baudrate);
-    node->get_parameter("serial_port",serial_port);
-
-    if(!open_serial_port(sp, serial_port, baudrate, node->get_logger())) return -1;
-
-    //spin
     rclcpp::spin(node);
     rclcpp::shutdown();
-    //close the serial
-    sp.close();
+    port.close();
     return 0;
 }

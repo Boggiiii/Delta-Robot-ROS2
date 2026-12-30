@@ -1,6 +1,6 @@
+// Delta robot firmware for the Arduino UNO: moves the three servos to the angles
+// received over serial and echoes the commanded angles back.
 #include <Servo.h>
-#include <math.h>
-#include <stdio.h>
 
 Servo servo1;
 Servo servo2;
@@ -34,13 +34,13 @@ double readDeg(Servo &servo) {
 }
 
 void loop() {
-  // Read one complete '\n'-terminated command. The old byte-at-a-time loop cost
-  // ~160 ms per command, letting the 30 Hz host overflow the 64-byte RX buffer.
+  // Read a whole command at once: the host sends 30 per second, and a slower
+  // byte-at-a-time loop lets the 64-byte RX buffer overflow.
   if (Serial.available() > 0) {
-    inputText = Serial.readStringUntil('\n');   // terminator consumed, not returned
+    inputText = Serial.readStringUntil('\n');  // the '\n' is not returned
   }
 
-  if(inputText != "") {   // check the string which has been read just now
+  if (inputText != "") {
     // A complete command has exactly two commas: a timed-out read returns a
     // truncated frame like "90.0, 45.0, 2" that still parses to a valid angle.
     int commas = 0;
@@ -48,14 +48,14 @@ void loop() {
       if (inputText[i] == ',') commas++;
     }
 
-    string2double(inputText, target_angle, 3);   // string to double
-    double phi_1=target_angle[0];
-    double phi_2=target_angle[1];
-    double phi_3=target_angle[2];
+    string2double(inputText, target_angle, 3);
+    double phi_1 = target_angle[0];
+    double phi_2 = target_angle[1];
+    double phi_3 = target_angle[2];
 
     if (commas != 2) {
       // Truncated or garbled frame: ignore, hold the last position.
-    } else if (phi_1<0. || phi_2<0. || phi_3<0. || phi_1>90. || phi_2>90. || phi_3>90.){
+    } else if (phi_1 < 0.0 || phi_2 < 0.0 || phi_3 < 0.0 || phi_1 > 90.0 || phi_2 > 90.0 || phi_3 > 90.0) {
       // Outside the servos' mechanical range: ignore, hold the last position.
     } else {
       servo1.writeMicroseconds(degToUs(phi_1));
@@ -74,18 +74,17 @@ void loop() {
   Serial.print(",");
   dtostrf(readDeg(servo3), 4, 1, s);
   Serial.print(s);
-  Serial.println("");
-  inputText = ""; //clear the string for next time use
-  delay(20); // wait 20 ms
+  Serial.println();
+  inputText = "";
+  delay(20);
 }
 
+// Parses comma-separated numbers into an array of the given size.
 void string2double(String str, double* numbers, int size) {
-  // Do not modify
   int startIndex = 0;
   int endIndex = str.indexOf(',');
   int index = 0;
 
-  // Extract numbers and convert them into double
   while (endIndex != -1 && index < size) {
     char c_a[str.substring(startIndex, endIndex).length() + 1];
     str.substring(startIndex, endIndex).toCharArray(c_a, sizeof(c_a));
@@ -94,7 +93,7 @@ void string2double(String str, double* numbers, int size) {
     endIndex = str.indexOf(',', startIndex);
   }
 
-  // Convert the last number
+  // The last number has no comma after it.
   if (index < size) {
     char c_a[str.substring(startIndex).length() + 1];
     str.substring(startIndex).toCharArray(c_a, sizeof(c_a));

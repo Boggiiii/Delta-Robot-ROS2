@@ -6,10 +6,17 @@
 #include <cstddef>
 #include <vector>
 
+// Quintic time law: 0 to 1 with zero velocity and acceleration at both ends.
+inline double smoothstep(double tau) {
+    const double tau3 = tau * tau * tau;
+    const double tau4 = tau3 * tau;
+    const double tau5 = tau4 * tau;
+    return 10.0 * tau3 - 15.0 * tau4 + 6.0 * tau5;
+}
+
 // Header-only natural cubic spline through a set of 3D via points, parameterised
 // by a monotonically increasing knot vector `t` (typically cumulative chord
-// length). Each axis (x, y, z) is fitted independently. Matches the header-only
-// style of direct_kinematics.h / inverse_kinematics.h — no external deps.
+// length). Each axis (x, y, z) is fitted independently.
 class CubicSpline {
 public:
     // t: knot parameters, size P, strictly increasing (coincident knots are

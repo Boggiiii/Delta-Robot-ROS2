@@ -12,7 +12,7 @@
 // Returns 12 values, in the order of deltaLinkNames in delta_joint_pub.cpp:
 //   [0..2]   platform x, y, z [m]; z is negative below the base
 //   [3..11]  per arm: motor angle, then the two distal joint angles [rad]
-inline std::vector<double> direct_kinematics(double angles[3]) {
+inline std::vector<double> direct_kinematics(const double angles[3]) {
     std::vector<double> joint_states;
 
     double phi1_1 = angles[0]*M_PI/180.0;  // deg to rad

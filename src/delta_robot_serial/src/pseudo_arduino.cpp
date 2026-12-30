@@ -1,140 +1,127 @@
 //
 // Created by jsy on 08.06.24.
 //
+// Simulates the Arduino: creates a pair of linked virtual serial ports, follows
+// the commanded angles at a limited speed and echoes them back.
 
-#include <stdlib.h>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <functional>
+#include <iomanip>
+#include <memory>
+#include <sstream>
+#include <string>
 #include <rclcpp/rclcpp.hpp>
 #include <serial_connection.h>
-#include <string>
 
-#include <iostream>
-#include <stdio.h>
-#include <sstream>
-#include <iomanip>
-#include <chrono>
-using namespace std;
-// Mock angles of the virtual delta robot in degrees (initial value at 0°,0°,0°)
-double target_angle[3] = {0, 0, 0};
-// Persistent across ticks: a command can arrive split, so the tail after the
-// last '\n' is an incomplete frame. Never clear this at the end of a callback.
-string rx_buffer = "";
-// Only the "arduino" side of the socat PTY pair is ours; socatpty1 (the
-// computer side) is opened by delta_joint_pub / ikin_server.
-serial::Serial sp2;//pseudo serial port on arduino
-void string2double(const string& str, double* numbers, int size) {
-    int startIndex = 0;
-    int endIndex = str.find(',',0);
-    int index = 0;
-
-    // extract every number and transfer it to double
-    while (endIndex != -1 && index < size) {
-        numbers[index++] = stod(str.substr(startIndex, endIndex-startIndex));
-        startIndex = endIndex + 1;
-        endIndex = str.find(',', startIndex);
-    }
-
-    // deal with the last number
-    if (index < size) {
-        numbers[index] = stod(str.substr(startIndex,endIndex-startIndex));
-    }
-}
-class PseudoArduino:public rclcpp::Node
-{
-
+class PseudoArduino : public rclcpp::Node {
 public:
-    PseudoArduino():Node("pseudo_arduino")
-    {
-        timer = this->create_wall_timer(std::chrono::milliseconds(20), std::bind(&PseudoArduino::timer_callback, this));
+    PseudoArduino() : Node("pseudo_arduino") {
         baudrate_ = this->declare_parameter("baudrate", 115200);
+        timer_ = this->create_wall_timer(std::chrono::milliseconds(20),
+            std::bind(&PseudoArduino::timer_callback, this));
     }
 
-    int baudrate() const { return baudrate_; }
+    // Starts socat in the background and opens the Arduino's end of the pair.
+    // The computer's end, socatpty1, is opened by delta_joint_pub and ikin_server.
+    bool connect() {
+        std::ostringstream command;
+        command << "socat -d -d pty,b" << baudrate_ << ",link=$HOME/socatpty1 "
+                << "pty,b" << baudrate_ << ",link=$HOME/socatpty2 &";
+        if (std::system(command.str().c_str()) != 0) {
+            RCLCPP_WARN(this->get_logger(), "Could not start socat");
+        }
+        return open_serial_port(port_, "$(env HOME)/socatpty2", baudrate_, this->get_logger());
+    }
+
 private:
-    int baudrate_ = 115200;
-    rclcpp::TimerBase::SharedPtr timer;
-    double current_angle[3] = {0, 0, 0};  // add this
-    double step_size = 1.0;  // degrees per cycle, tune this
+    static constexpr double STEP_DEG = 1.0;  // per 20 ms cycle, so 50 deg/s
 
-    void timer_callback()
-    {
-        size_t n = sp2.available();
-        if(n!=0) {
-            sp2.read(rx_buffer, n);//appends; bytes are already buffered, so this never blocks
+    int baudrate_;
+    rclcpp::TimerBase::SharedPtr timer_;
+    serial::Serial port_;
+    // A command can arrive split, so what follows the last '\n' is an incomplete
+    // frame. Never clear this at the end of a cycle.
+    std::string rx_buffer_;
+    double target_deg_[3] = {0.0, 0.0, 0.0};
+    double current_deg_[3] = {0.0, 0.0, 0.0};
+
+    void timer_callback() {
+        read_command();
+        for (int i = 0; i < 3; i++) {
+            const double diff = target_deg_[i] - current_deg_[i];
+            if (std::fabs(diff) > STEP_DEG) {
+                current_deg_[i] += std::copysign(STEP_DEG, diff);
+            } else {
+                current_deg_[i] = target_deg_[i];
+            }
+        }
+        send_angles();
+    }
+
+    void read_command() {
+        const size_t available = port_.available();
+        if (available != 0) {
+            port_.read(rx_buffer_, available);  // appends, and never blocks
         }
 
-        // Drain every complete '\n'-terminated command, keeping the last:
-        // these are setpoints, so earlier ones in the same tick are stale.
-        string line;
-        size_t nl;
-        while ((nl = rx_buffer.find('\n')) != string::npos) {
-            line = rx_buffer.substr(0, nl);
-            rx_buffer.erase(0, nl + 1);
+        // Keep only the newest complete command: they are setpoints, so earlier
+        // ones in the same cycle are out of date.
+        std::string line;
+        size_t end;
+        while ((end = rx_buffer_.find('\n')) != std::string::npos) {
+            line = rx_buffer_.substr(0, end);
+            rx_buffer_.erase(0, end + 1);
         }
 
-        if(line != "") {
+        if (!line.empty()) {
             try {
-                string2double(line, target_angle, 3);
-            } catch (const std::exception &e) {
-                // A garbled frame would otherwise throw out of stod and kill the node.
+                parse_angles(line);
+            } catch (const std::exception& e) {
+                // std::stod throws on a garbled frame, which would end the node.
                 RCLCPP_WARN_STREAM(this->get_logger(),
                     "Ignoring malformed serial data '" << line << "': " << e.what());
             }
         }
 
         // Guard against a writer that never terminates its frames.
-        if (rx_buffer.size() > 256) {
+        if (rx_buffer_.size() > 256) {
             RCLCPP_WARN_STREAM(this->get_logger(),
-                "Discarding " << rx_buffer.size() << " buffered bytes with no line terminator");
-            rx_buffer.clear();
+                "Discarding " << rx_buffer_.size() << " buffered bytes with no line terminator");
+            rx_buffer_.clear();
         }
+    }
 
-        // Gradually move towards target instead of instant jump
-        for (int i = 0; i < 3; i++) {
-            double diff = target_angle[i] - current_angle[i];
-            if (fabs(diff) > step_size) {
-                current_angle[i] += (diff > 0) ? step_size : -step_size;
-            } else {
-                current_angle[i] = target_angle[i];
-            }
+    // Parses "m1, m2, m3" into target_deg_.
+    void parse_angles(const std::string& line) {
+        std::istringstream fields(line);
+        std::string field;
+        for (int i = 0; i < 3 && std::getline(fields, field, ','); i++) {
+            target_deg_[i] = std::stod(field);
         }
+    }
 
-        double phi_1 = current_angle[0];  // use current, not target
-        double phi_2 = current_angle[1];
-        double phi_3 = current_angle[2];
-
-        if (phi_1<0. || phi_2<0. || phi_3<0. || phi_1>90. || phi_2>90. || phi_3>90.){
-        } else {
-            stringstream datastream;
-            datastream << fixed << setprecision(1)
-                <<"J:"
-                << right << setw(4)<<phi_1 << ","
-                << right << setw(4)<<phi_2 << ","
-                << right << setw(4)<< phi_3 <<"\r\n";
-            string data=datastream.str();
-            sp2.write(data);
+    // Echoes the fixed 18-byte frame "J:AA.A,BB.B,CC.C\r\n". Outside 0-90 deg the
+    // angles do not fit it, so nothing is sent.
+    void send_angles() {
+        for (const double angle : current_deg_) {
+            if (angle < 0.0 || angle > 90.0) return;
         }
-        // rx_buffer deliberately NOT cleared here: see its declaration.
+        std::ostringstream frame;
+        frame << std::fixed << std::setprecision(1) << "J:"
+              << std::setw(4) << current_deg_[0] << ","
+              << std::setw(4) << current_deg_[1] << ","
+              << std::setw(4) << current_deg_[2] << "\r\n";
+        port_.write(frame.str());
     }
 };
-
 
 int main(int argc, char** argv) {
     rclcpp::init(argc, argv);
     auto node = std::make_shared<PseudoArduino>();
-
-    // After node construction so the baudrate parameter is known; the retry
-    // loop below tolerates socat's asynchronous startup latency.
-    std::ostringstream socat_cmd;
-    socat_cmd << "socat -d -d pty,b" << node->baudrate() << ",link=$HOME/socatpty1  "
-              << "pty,b" << node->baudrate() << ",link=$HOME/socatpty2 &";
-    system(socat_cmd.str().c_str());//open a pair of pseudo serial ports
-
-    if (!open_serial_port(sp2, "$(env HOME)/socatpty2", node->baudrate(), node->get_logger())) return -1;
-
-    //spin
+    if (!node->connect()) return -1;
     rclcpp::spin(node);
     rclcpp::shutdown();
-    //close the serial
-    sp2.close();
     return 0;
 }

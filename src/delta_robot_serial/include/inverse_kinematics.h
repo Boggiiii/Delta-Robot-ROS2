@@ -26,7 +26,7 @@ inline double wrap180(double degree) {
 //   [0]  driven motor angle, the only value ikin_server uses
 //   [1]  passive distal angle in the arm's plane, relative to phi[0]
 //   [2]  passive angle between the distal link and the arm's plane normal
-inline void inverse_kinematics(double position[], double alpha_i_deg, double phi[]) {
+inline void inverse_kinematics(const double position[], double alpha_i_deg, double phi[]) {
     const double sa = sin(deg2rad(alpha_i_deg));
     const double ca = cos(deg2rad(alpha_i_deg));
 
