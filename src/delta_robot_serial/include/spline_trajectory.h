@@ -1,10 +1,10 @@
 #ifndef SPLINE_TRAJECTORY_H
 #define SPLINE_TRAJECTORY_H
 
-#include <vector>
-#include <array>
-#include <cmath>
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <vector>
 
 // Header-only natural cubic spline through a set of 3D via points, parameterised
 // by a monotonically increasing knot vector `t` (typically cumulative chord
@@ -15,6 +15,8 @@ public:
     // t: knot parameters, size P, strictly increasing (coincident knots are
     //    tolerated but contribute a zero-length segment).
     // x/y/z: per-axis values at each knot, size P.
+    // P must be at least 1: empty input is not checked here (the action server
+    // rejects empty goals).
     CubicSpline(const std::vector<double>& t,
                 const std::vector<double>& x,
                 const std::vector<double>& y,

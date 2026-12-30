@@ -88,15 +88,6 @@
     <limit lower="-3.14159" upper="3.14159" effort="0" velocity="0" />
   </joint>
 
-
-  <!--joint name="distal_proximal_1" type="revolute">
-    <origin xyz="0.05 -0.0125 0" rpy="0 0 0" />
-    <parent link="proximal_link1" />
-    <child link="distal_link1" />
-    <axis xyz="0 1 0" />
-    <limit lower="0" upper="1.5708" effort="0" velocity="0" />
-  </joint-->
-
   <link name="distal_link1">
     <inertial>
       <origin xyz="0 -0 0" rpy="0 0 0" />
@@ -120,15 +111,6 @@
     </collision>
   </link>
 
-
-
-  <!--joint name="platform_distal" type="revolute">
-    <origin xyz="0.093 0 0" rpy="0 0 0" />
-    <parent link="distal_link1" />
-    <child link="platform_link" />
-    <axis xyz="0 1 0" />
-    <limit lower="0" upper="1.5708" effort="0" velocity="0" />
-  </joint-->
   <joint name="platform_base_z" type="prismatic">
     <origin xyz="0 0 0" rpy="0 0 0" />
     <parent link="base_link" />
@@ -168,10 +150,6 @@
     <axis xyz="0 1 0" />
     <limit lower="-0.2" upper="0.2" effort="0" velocity="0" />
   </joint>
-
-
-
-
 
   <link name="platform_link">
     <inertial>
@@ -221,16 +199,6 @@
     <limit lower="-3.14159" upper="3.14159" effort="0" velocity="0" />
     <mimic joint="distal_proximal_1_x" multiplier="1" offset="0" />
   </joint>
-
-  <!--joint name="distal_proximal_2" type="revolute">
-    <origin xyz="0.05 0.0125 0" rpy="0 0 0" />
-    <parent link="proximal_link1" />
-    <child link="distal_link2" />
-    <axis xyz="0 1 0" />
-    <limit lower="0" upper="1.5708" effort="0" velocity="0" />
-    <mimic joint="distal_proximal_1" multiplier="1" offset="0" />
-  </joint-->
-
 
   <link name="distal_link2">
     <inertial>
@@ -310,15 +278,6 @@
     <limit lower="-3.14159" upper="3.14159" effort="0" velocity="0" />
   </joint>
 
-
-  <!--joint name="distal_proximal3" type="revolute">
-    <origin xyz="0.0395 -0.0125 0" rpy="0 0 0" />
-    <parent link="proximal_link2" />
-    <child link="distal_link3" />
-    <axis xyz="0 1 0" />
-    <limit lower="0" upper="1.5708" effort="0" velocity="0" />
-  </joint-->
-
   <link name="distal_link3">
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -341,7 +300,6 @@
       </geometry>
     </collision>
   </link>
-
 
   <joint name="distal_proximal_4_y" type="revolute">
     <origin xyz="0.05 0.0125 0" rpy="0 0 0" />
@@ -368,15 +326,6 @@
     <limit lower="-3.14159" upper="3.14159" effort="0" velocity="0" />
     <mimic joint="distal_proximal_3_x" multiplier="1" offset="0" />
   </joint>
-
-  <!--joint name="distal_proximal4" type="revolute">
-    <origin xyz="0.0395 0.0125 0" rpy="0 0 0" />
-    <parent link="proximal_link2" />
-    <child link="distal_link4" />
-    <axis xyz="0 1 0" />
-    <limit lower="0" upper="1.5708" effort="0" velocity="0" />
-    <mimic joint="distal_proximal3" multiplier="1" offset="0" />
-  </joint-->
 
   <link name="distal_link4">
     <inertial>
@@ -456,17 +405,6 @@
     <limit lower="-3.14159" upper="3.14159" effort="0" velocity="0" />
   </joint>
 
-
-
-
-  <!--joint name="distal_proximal5" type="revolute">
-    <origin xyz="0.071887 -0.0125 0" rpy="0 0 0" />
-    <parent link="proximal_link3" />
-    <child link="distal_link5" />
-    <axis xyz="0 1 0" />
-    <limit lower="0" upper="1.5708" effort="0" velocity="0" />
-  </joint-->
-
   <link name="distal_link5">
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -489,7 +427,6 @@
       </geometry>
     </collision>
   </link>
-
 
   <joint name="distal_proximal_6_y" type="revolute">
     <origin xyz="0.05 0.0125 0" rpy="0 0 0" />
@@ -516,15 +453,6 @@
     <limit lower="-3.14159" upper="3.14159" effort="0" velocity="0" />
     <mimic joint="distal_proximal_5_x" multiplier="1" offset="0" />
   </joint>
-
-  <!--joint name="distal_proximal6" type="revolute">
-    <origin xyz="0.071887 0.0125 0" rpy="0 0 0" />
-    <parent link="proximal_link3" />
-    <child link="distal_link6" />
-    <axis xyz="0 1 0" />
-    <limit lower="0" upper="1.5708" effort="0" velocity="0" />
-    <mimic joint="distal_proximal5" multiplier="1" offset="0" />
-  </joint-->
 
   <link name="distal_link6">
     <inertial>

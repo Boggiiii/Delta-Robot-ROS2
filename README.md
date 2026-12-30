@@ -118,7 +118,7 @@ The time law is applied once across the entire path, not per segment — so the 
 - **Robot**: 3-DOF delta parallel mechanism
 - **Serial protocol**: 115200 baud, host sends `"m1, m2, m3\n"` (deg), Arduino echoes `J:AA,BB,CC\r\n`
 
-Geometry constants: proximal link 50 mm, distal link 93 mm, base offset 28 mm, platform offset 20 mm.
+Geometry constants: proximal link 50 mm, distal link 93 mm, base offset 28 mm, platform offset 20 mm. The kinematics read these from [`include/delta_geometry.h`](src/delta_robot_serial/include/delta_geometry.h).
 
 ---
 

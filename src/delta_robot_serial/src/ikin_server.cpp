@@ -76,9 +76,9 @@ void callback(
     double phi_3[3];
 
     // Compute inverse kinematics
-    inverse_kinematics(position, 0.0, phi_1);
-    inverse_kinematics(position, 120.0, phi_2);
-    inverse_kinematics(position, 240.0, phi_3);  // check the actual function signature
+    inverse_kinematics(position, alpha_1_deg, phi_1);
+    inverse_kinematics(position, alpha_2_deg, phi_2);
+    inverse_kinematics(position, alpha_3_deg, phi_3);
 
     if (std::isnan(phi_1[0]) || std::isnan(phi_2[0]) || std::isnan(phi_3[0])) {
         RCLCPP_WARN(
