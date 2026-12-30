@@ -17,7 +17,7 @@ The stack includes serial communication, inverse/forward kinematics, a trajector
 
 - **Open-loop control**: Cartesian goals → inverse kinematics → serial → Arduino → serial read → forward kinematics → joint state visualization in RViz. The commanded trajectory is feedforward — measured joint states drive visualization and a final convergence check, not a correction term (the servos have no position feedback to close the loop on)
 - **Multi-point trajectory planning**: pass `n` via points; a natural cubic spline with quintic smoothstep timing generates a smooth, C²-continuous path
-- **Hardware-in-the-loop simulation**: a `pseudo_arduino` node creates a virtual serial link via `socat`, so the entire stack runs without hardware
+- **Simulation without hardware**: a `pseudo_arduino` node stands in for the Arduino over a virtual serial link (`socat`), so the entire stack runs on a computer alone
 - **Modular launch structure**: clean `{Pseudo, Arduino} × {base, +Traj}` launch matrix
 
 ---
@@ -59,10 +59,10 @@ Orange is the command path (setpoints out); teal is the state path (measurement 
 
 | Node | Description |
 |------|-------------|
-| `ikin_server` | Provides the `/ikin_server` service. Computes inverse kinematics per arm (α = 0°, 120°, 240°) using a Weierstrass half-angle substitution. Writes motor angles to serial. Rejects NaN (unreachable) solutions. |
+| `ikin_server` | Provides the `/ikin_server` service. Computes inverse kinematics per arm (α = 0°, 120°, 240°) using a Weierstrass half-angle substitution. Writes motor angles to serial. Unreachable positions return NaN and send nothing. |
 | `delta_joint_pub` | Reads motor angles from serial, runs forward kinematics, publishes `sensor_msgs/JointState` on `/joint_states`. |
 | `trajectory_plan_server` | Action server for `/trajectory_plan`. Fits a natural cubic spline through via points, samples it with a quintic smoothstep time law (`s(τ) = 10τ³ − 15τ⁴ + 6τ⁵`), and streams setpoints through the IK service. |
-| `pseudo_arduino` | Simulation-only. Creates a `socat` PTY pair and emulates the Arduino with a 1°/cycle slew rate. |
+| `pseudo_arduino` | Simulation-only. Creates a `socat` PTY pair and emulates the Arduino, following commands at up to 50°/s. |
 
 ### Interfaces
 
@@ -97,11 +97,11 @@ The original behaviour is preserved rather than replaced: a single-element goal 
 
 ### A cubic spline through the via points, not a chain of moves
 
-Chaining point-to-point moves would make the tool stop dead at every intermediate point. Instead the via points are treated as knots of a **natural cubic spline** ([`include/spline_trajectory.h`](src/delta_robot_serial/include/spline_trajectory.h)), which is C²-continuous and passes *through* every one of them without pausing. The header is self-contained — no Eigen dependency — and solves the tridiagonal system with a Thomas-algorithm pass.
+Chaining point-to-point moves would make the tool stop dead at every intermediate point. Instead the via points are treated as knots of a **natural cubic spline** ([`include/spline_trajectory.h`](src/delta_robot_serial/include/spline_trajectory.h)), which is C²-continuous and passes *through* every one of them without pausing. The header is self-contained and solves the tridiagonal system with a Thomas-algorithm pass.
 
 The spline is parameterised by **cumulative chord length** rather than knot index. This keeps the sampling density uniform in space, so a route with one short hop and one long sweep is sampled evenly along its whole length instead of crowding samples into the short leg.
 
-One honest caveat: a cubic spline can overshoot the convex hull of its knots. An intermediate sample can therefore land outside the reachable workspace even when every via point you supplied is comfortably inside it — the IK returns NaN and the goal aborts. Keeping via points away from the workspace boundary avoids this.
+One honest caveat: a cubic spline can overshoot the convex hull of its knots. An intermediate sample can therefore land outside the reachable workspace even when every via point you supplied is comfortably inside it — the server finds this before moving and aborts the goal. Keeping via points away from the workspace boundary avoids this.
 
 ### Quintic smoothstep timing, applied once over the whole path
 
@@ -116,14 +116,14 @@ The duration comes from two parameters of `trajectory_plan_server`:
 | `move_duration_s` | 3.0 | Shortest streaming time of a move, in seconds |
 | `max_joint_speed_deg_s` | 45.0 | Highest planned motor speed, in degrees per second |
 
-Before moving, the server runs the inverse kinematics over the whole path. If a motor would exceed the speed limit, the move is stretched and a warning is logged. If a point is unreachable or a motor would leave its 0–90° range, the goal is aborted before anything is sent to the robot.
+Before moving, the server runs the inverse kinematics over the whole path. If a motor would exceed the speed limit, the move is stretched and a warning is logged. If a point is unreachable or a motor would be more than 0.5° outside its 0–90° range, the goal is aborted before anything is sent to the robot.
 
 ---
 
 ## Hardware
 
 - **Microcontroller**: Arduino UNO — firmware in [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino)
-- **Actuators**: 3× SG90 servo motors (PWM range 544–1500 µs, constrained to 0–90°)
+- **Actuators**: 3× SG90 servo motors (limited to 0–90°, pulses of 544–1472 µs)
 - **Robot**: 3-DOF delta parallel mechanism
 - **Serial protocol**: 115200 baud, host sends `"m1, m2, m3\n"` (deg), Arduino echoes `J:AA.A,BB.B,CC.C\r\n`
 
@@ -141,7 +141,7 @@ Geometry constants: proximal link 50 mm, distal link 93 mm, base offset 28 mm, p
 - `socat` (for simulation mode): `sudo apt install socat`
 - ROS 2 packages: `robot_state_publisher`, `joint_state_publisher_gui`, `rviz2`, `rqt_gui`, `xacro`
 
-The ROS dependencies are declared in `delta_robot_description/package.xml`, so the simplest way to install them is from the workspace root:
+The ROS dependencies are declared in each `package.xml`, so the simplest way to install them is from the workspace root:
 
 ```bash
 rosdep install --from-paths src --ignore-src -r -y
@@ -164,6 +164,17 @@ colcon build
 source install/setup.bash    # required in every terminal after building
 ```
 
+If you built an older version, delete `build/`, `install/` and `log/` first: some programs were renamed, and the old ones would stay behind.
+
+### Test
+
+```bash
+colcon test --packages-select delta_robot_serial delta_robot_description
+colcon test-result --verbose
+```
+
+The tests check the kinematics in both directions, the spline, and that every goal in [`example_trajectories.txt`](example_trajectories.txt) stays within the motor range. They need no hardware or simulator.
+
 ### Run (simulation — no hardware needed)
 
 ```bash
@@ -178,14 +189,16 @@ ros2 action send_goal /trajectory_plan delta_robot_serial/action/PosTraj \
 
 The server runs one goal at a time and rejects any goal sent while another is running. To redirect the robot, cancel the current goal and wait for its result before sending the new one.
 
-Call the IK service directly:
+More tested goals are in [`example_trajectories.txt`](example_trajectories.txt).
+
+Call the IK service directly. This also moves the robot, without the path check:
 ```bash
 ros2 service call /ikin_server delta_robot_serial/srv/Ikin "{x: 0.0, y: 0.0, z: -110.0}"
 ```
 
 ### Run (real robot)
 
-Flash [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino) to the Arduino first, then **check which port it enumerated on** — the launch files assume `/dev/ttyUSB0`, but a second USB serial device (or a board using a CH340 clone chip) can push it to `ttyUSB1`, `ttyACM0`, and so on:
+**Flash [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino) to the Arduino first**, and again whenever it changes: older firmware uses a message format that this version ignores. On power-up it moves all three motors to 0°, so keep the arms clear. Then **check which port it enumerated on** — the launch files assume `/dev/ttyUSB0`, but a second USB serial device (or a board using a CH340 clone chip) can push it to `ttyUSB1`, `ttyACM0`, and so on:
 
 ```bash
 ls /dev/ttyUSB* /dev/ttyACM*
@@ -250,7 +263,11 @@ ros2 topic hz /joint_states     # should report ~50 Hz
 ros2 node list | grep delta_joint_pub
 ```
 
-In simulation this used to be caused by a startup race: `pseudo_arduino` creates the `socat` PTY pair asynchronously, and `delta_joint_pub` and `ikin_server` could reach the port before `$HOME/socatpty1` existed, then exit immediately. Both now retry the open for ~5 s, so a cold start is reliable. The failure was intermittent — a leftover `socat` from a previous run left the PTYs in place and hid it — so if you are on an older checkout, this is the symptom to look for.
+On the real robot, old firmware causes the same symptom — see [below](#the-real-robot-does-not-move).
+
+### RViz and rqt crash when launched from VS Code
+
+If VS Code is installed as a snap, its built-in terminal passes its own library paths to the programs it starts, and RViz fails with an error such as `symbol lookup error: /snap/core20/...`. Launch from a normal terminal instead.
 
 ### `Unable to open port ... after 50 attempts`
 
@@ -263,9 +280,10 @@ groups | grep dialout              # if absent: sudo usermod -aG dialout $USER, 
 
 All real-robot launch files default to `/dev/ttyUSB0`. If your board enumerated elsewhere, pass the right one with `serial_port:=`.
 
-### The real robot reports positions but never moves
+### The real robot does not move
 
-Check that the flashed firmware is current. Firmware that echoes whole degrees (`J:AA,BB,CC`) no longer matches `delta_joint_pub`: `/joint_states` stays silent and the planner aborts every goal. Earlier versions of [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino) parsed commands and echoed servo positions but never called `servo.write()`, so the arm reported a plausible state while standing still. Re-flash and confirm the servos are on pins 5, 6 and 7 with adequate power — an UNO's 5 V rail cannot drive three SG90s under load, so use a separate supply with a common ground.
+- **Every goal aborts with `No new /joint_states`:** the flashed firmware is probably out of date. Firmware that echoes whole degrees (`J:AA,BB,CC`) no longer matches `delta_joint_pub`, so flash the current [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino).
+- **Positions are reported but the arms stand still:** the Arduino echoes the angles it was sent, not measured ones, so this looks the same as a working robot. Check that the servos are on pins 5, 6 and 7 with adequate power — an UNO's 5 V rail cannot drive three SG90s under load, so use a separate supply with a common ground.
 
 ---
 
