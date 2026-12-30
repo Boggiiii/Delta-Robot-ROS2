@@ -53,4 +53,10 @@ install(TARGETS trajectory_plan_component
   RUNTIME DESTINATION bin
 )
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_kinematics test/test_kinematics.cpp)
+  ament_add_gtest(test_trajectory test/test_trajectory.cpp)
+endif()
+
 ament_package()
