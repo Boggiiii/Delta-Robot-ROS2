@@ -145,7 +145,13 @@ class TrajectoryPlanServer : public rclcpp::Node {
             rclcpp::Rate rate(f_);
             auto action_result = std::make_shared<PosTraj::Result>();
 
-            auto trajectory = generate_trajectory(goal->x, goal->y, goal->z);
+            auto trajectory = generate_trajectory(goal_handle, goal->x, goal->y, goal->z);
+
+            // Checked before empty(): a cancelled wait also returns no trajectory.
+            if (goal_handle->is_canceling()) {
+                finish(goal_handle, &GoalHandlePosTraj::canceled, action_result);
+                return;
+            }
 
             if (trajectory.empty()) {
                 finish(goal_handle, &GoalHandlePosTraj::abort, action_result);
@@ -207,6 +213,11 @@ class TrajectoryPlanServer : public rclcpp::Node {
                 state_received_ = false;
                 auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(3);
                 while (!state_received_) {
+                    // Runs at least once per attempt, so it covers the outer loop too.
+                    if (goal_handle->is_canceling()) {
+                        finish(goal_handle, &GoalHandlePosTraj::canceled, action_result);
+                        return;
+                    }
                     executor.spin_once(std::chrono::milliseconds(10));
                     if (std::chrono::steady_clock::now() > timeout) {
                         RCLCPP_ERROR(this->get_logger(), "Timeout waiting for position");
@@ -251,13 +262,19 @@ class TrajectoryPlanServer : public rclcpp::Node {
         // prepended as knot 0 so the arm blends in from wherever it is; a natural
         // cubic spline is fitted through all knots and sampled with a single
         // quintic time-scaling (zero velocity at the very start and end).
-        std::vector<Waypoint> generate_trajectory(const std::vector<double>& xs,
+        // Returns an empty trajectory if the goal is cancelled while waiting for
+        // the current position.
+        std::vector<Waypoint> generate_trajectory(const std::shared_ptr<GoalHandlePosTraj>& goal_handle,
+                                                   const std::vector<double>& xs,
                                                    const std::vector<double>& ys,
                                                    const std::vector<double>& zs) {
             state_received_ = false;
 
             auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(3);
             while (!state_received_) {
+                if (goal_handle->is_canceling()) {
+                    return {};
+                }
                 executor.spin_once(std::chrono::milliseconds(10));
                 if (std::chrono::steady_clock::now() > timeout) {
                     RCLCPP_WARN(this->get_logger(),
