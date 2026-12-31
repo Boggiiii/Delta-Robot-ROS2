@@ -99,14 +99,8 @@ private:
         }
 
         const std::string line = take_newest_line(rx_buffer_);
-        if (!line.empty()) {
-            try {
-                parse_command(line, target_deg_);
-            } catch (const std::exception& e) {
-                // std::stod throws on a garbled frame, which would end the node.
-                RCLCPP_WARN_STREAM(this->get_logger(),
-                    "Ignoring malformed serial data '" << line << "': " << e.what());
-            }
+        if (!line.empty() && !parse_command(line, target_deg_)) {
+            RCLCPP_WARN_STREAM(this->get_logger(), "Ignoring malformed serial data '" << line << "'");
         }
 
         // Guard against a writer that never terminates its frames.

@@ -12,11 +12,24 @@ TEST(Command, SurvivesTheRoundTrip) {
         const double sent[3] = {i / 10.0, 90.0 - i / 10.0, 45.0};
         std::string buffer = format_command(sent);
         double received[3];
-        parse_command(take_newest_line(buffer), received);
+        ASSERT_TRUE(parse_command(take_newest_line(buffer), received));
         for (int motor = 0; motor < 3; ++motor) {
             EXPECT_NEAR(received[motor], sent[motor], 1e-9);
         }
         EXPECT_TRUE(buffer.empty());
+    }
+}
+
+// The Arduino needs exactly two commas; a bad command must not move any motor.
+TEST(Command, IgnoresABadCommandAsAWhole) {
+    for (const std::string line : {
+            "", "10.0, 20.0", "10.0, 20.0, ", "10.0, 20.0, 30.0, 40.0",
+            "10.0, 20.0, x", "abc, 20.0, 30.0", "10.0, 2x.0, 30.0", "10.0, nan, 30.0"}) {
+        double angles_deg[3] = {1.0, 2.0, 3.0};
+        EXPECT_FALSE(parse_command(line, angles_deg)) << line;
+        EXPECT_EQ(angles_deg[0], 1.0) << line;
+        EXPECT_EQ(angles_deg[1], 2.0) << line;
+        EXPECT_EQ(angles_deg[2], 3.0) << line;
     }
 }
 
@@ -48,7 +61,7 @@ TEST(Echo, SurvivesTheRoundTrip) {
         double received[3];
         ASSERT_TRUE(parse_echo(frame, received));
         for (int motor = 0; motor < 3; ++motor) {
-            EXPECT_NEAR(received[motor], sent[motor], 1e-5);
+            EXPECT_NEAR(received[motor], sent[motor], 1e-9);
         }
     }
 }
@@ -69,6 +82,14 @@ TEST(Echo, RejectsAnotherLayout) {
             "K:45.0,30.0,20.0\r\n",      // wrong start
             "J:450,030.0,20.0\r\n",      // first comma in the wrong place
             "J:45.0,300,020.0\r\n"}) {   // second comma in the wrong place
+        EXPECT_FALSE(parse_echo(frame, angles_deg)) << frame;
+    }
+}
+
+TEST(Echo, RejectsGarbledNumbers) {
+    double angles_deg[3];
+    for (const std::string frame : {
+            "J:x5.0,30.0,20.0\r\n", "J:45.0,3x.0,20.0\r\n", "J:45.0,30.0,    \r\n", "J:45.0,30.0, nan\r\n"}) {
         EXPECT_FALSE(parse_echo(frame, angles_deg)) << frame;
     }
 }

@@ -1,7 +1,9 @@
 #ifndef SERIAL_PROTOCOL_H
 #define SERIAL_PROTOCOL_H
 
+#include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <iomanip>
 #include <optional>
 #include <sstream>
@@ -13,6 +15,14 @@
 //   computer to Arduino: "m1, m2, m3\n", one decimal
 //   Arduino to computer: "J:AA.A,BB.B,CC.C\r\n", always 18 bytes
 const size_t ECHO_FRAME_SIZE = 18;
+
+// Converts the whole text to an angle. Returns false if any part of it is not a number.
+inline bool parse_angle(const std::string& text, double& angle_deg) {
+    char* end = nullptr;
+    angle_deg = std::strtod(text.c_str(), &end);
+    return end != text.c_str() && text.find_first_not_of(" \r", end - text.c_str()) == std::string::npos
+        && std::isfinite(angle_deg);
+}
 
 inline std::string format_command(const double angles_deg[3]) {
     // The trailing '\n' is the only delimiter the readers have: dropping it breaks
@@ -36,13 +46,23 @@ inline std::string take_newest_line(std::string& buffer) {
     return line;
 }
 
-// Parses "m1, m2, m3". Throws, like std::stod, on a garbled number.
-inline void parse_command(const std::string& line, double angles_deg[3]) {
-    std::istringstream fields(line);
-    std::string field;
-    for (int i = 0; i < 3 && std::getline(fields, field, ','); i++) {
-        angles_deg[i] = std::stod(field);
+// Parses "m1, m2, m3". Returns false and leaves the angles as they were unless
+// there are exactly three numbers.
+inline bool parse_command(const std::string& line, double angles_deg[3]) {
+    const size_t first = line.find(',');
+    if (first == std::string::npos) return false;
+    const size_t second = line.find(',', first + 1);
+    if (second == std::string::npos) return false;
+
+    double parsed[3];
+    // A third comma ends up in the last field, which is then not a number.
+    if (!parse_angle(line.substr(0, first), parsed[0]) ||
+        !parse_angle(line.substr(first + 1, second - first - 1), parsed[1]) ||
+        !parse_angle(line.substr(second + 1), parsed[2])) {
+        return false;
     }
+    for (int i = 0; i < 3; i++) angles_deg[i] = parsed[i];
+    return true;
 }
 
 // Nothing outside 0-90 deg, because those angles do not fit the frame.
@@ -58,18 +78,16 @@ inline std::optional<std::string> format_echo(const double angles_deg[3]) {
     return frame.str();
 }
 
-// Returns false if the frame does not have the expected layout.
-// Throws, like std::stof, on a garbled number.
+// Returns false if the frame does not have the expected layout or a number is garbled.
 inline bool parse_echo(const std::string& frame, double angles_deg[3]) {
     // The comma positions also reject the older whole-degree frames.
     if (frame.size() != ECHO_FRAME_SIZE || frame.compare(0, 2, "J:") != 0 ||
         frame[6] != ',' || frame[11] != ',') {
         return false;
     }
-    angles_deg[0] = std::stof(frame.substr(2, 4));
-    angles_deg[1] = std::stof(frame.substr(7, 4));
-    angles_deg[2] = std::stof(frame.substr(12, 4));
-    return true;
+    return parse_angle(frame.substr(2, 4), angles_deg[0]) &&
+           parse_angle(frame.substr(7, 4), angles_deg[1]) &&
+           parse_angle(frame.substr(12, 4), angles_deg[2]);
 }
 
 #endif // SERIAL_PROTOCOL_H
