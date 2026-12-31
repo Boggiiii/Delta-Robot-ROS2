@@ -9,9 +9,7 @@
 #include <csignal>
 #include <cstdint>
 #include <functional>
-#include <iomanip>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <system_error>
 #include <spawn.h>
@@ -19,6 +17,7 @@
 #include <unistd.h>
 #include <rclcpp/rclcpp.hpp>
 #include <serial_connection.h>
+#include <serial_protocol.h>
 
 class PseudoArduino : public rclcpp::Node {
 public:
@@ -99,18 +98,10 @@ private:
             port_.read(rx_buffer_, available);  // appends, and never blocks
         }
 
-        // Keep only the newest complete command: they are setpoints, so earlier
-        // ones in the same cycle are out of date.
-        std::string line;
-        size_t end;
-        while ((end = rx_buffer_.find('\n')) != std::string::npos) {
-            line = rx_buffer_.substr(0, end);
-            rx_buffer_.erase(0, end + 1);
-        }
-
+        const std::string line = take_newest_line(rx_buffer_);
         if (!line.empty()) {
             try {
-                parse_angles(line);
+                parse_command(line, target_deg_);
             } catch (const std::exception& e) {
                 // std::stod throws on a garbled frame, which would end the node.
                 RCLCPP_WARN_STREAM(this->get_logger(),
@@ -126,27 +117,10 @@ private:
         }
     }
 
-    // Parses "m1, m2, m3" into target_deg_.
-    void parse_angles(const std::string& line) {
-        std::istringstream fields(line);
-        std::string field;
-        for (int i = 0; i < 3 && std::getline(fields, field, ','); i++) {
-            target_deg_[i] = std::stod(field);
-        }
-    }
-
-    // Echoes the fixed 18-byte frame "J:AA.A,BB.B,CC.C\r\n". Outside 0-90 deg the
-    // angles do not fit it, so nothing is sent.
+    // Outside 0-90 deg the angles do not fit the frame, so nothing is sent.
     void send_angles() {
-        for (const double angle : current_deg_) {
-            if (angle < 0.0 || angle > 90.0) return;
-        }
-        std::ostringstream frame;
-        frame << std::fixed << std::setprecision(1) << "J:"
-              << std::setw(4) << current_deg_[0] << ","
-              << std::setw(4) << current_deg_[1] << ","
-              << std::setw(4) << current_deg_[2] << "\r\n";
-        port_.write(frame.str());
+        const auto frame = format_echo(current_deg_);
+        if (frame) port_.write(*frame);
     }
 };
 

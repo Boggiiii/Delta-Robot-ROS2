@@ -1,7 +1,6 @@
 // Trajectory planning action server: fits a spline through the goal's via points,
 // checks the whole path, then streams it to the robot through /ikin_server.
 
-#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -9,19 +8,16 @@
 #include <cstdint>
 #include <future>
 #include <memory>
-#include <optional>
 #include <string>
 #include <thread>
-#include <utility>
 #include <vector>
 #include <delta_robot_serial/action/pos_traj.hpp>
 #include <delta_robot_serial/srv/ikin.hpp>
-#include <inverse_kinematics.h>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
-#include <spline_trajectory.h>
+#include <trajectory_planner.h>
 
 class TrajectoryPlanServer : public rclcpp::Node {
 public:
@@ -66,20 +62,6 @@ public:
 private:
     enum class Outcome : uint8_t { Succeeded, Aborted, Canceled };
 
-    // One setpoint [mm] and the index of the via point it heads toward.
-    struct Waypoint { double x, y, z; uint32_t via_index; };
-
-    // Spline through the start position and the via points. knots holds the
-    // distance [mm] along the straight lines between them, starting at 0.
-    struct Path {
-        std::vector<double> knots;
-        CubicSpline spline;
-        double length() const { return knots.back(); }
-    };
-
-    static constexpr double SEND_RATE_HZ = 30.0;      // sets the step size, not the speed
-    static constexpr double RANGE_MARGIN_DEG = 0.5;   // tolerated outside the servos' 0-90 deg
-    static constexpr double MAX_DURATION_S = 600.0;   // bounds the number of samples
     static constexpr double GOAL_TOLERANCE_MM = 5.0;  // final distance to the last via point
     static constexpr int MAX_GOAL_CHECKS = 30;        // lets the robot catch up after the last setpoint
 
@@ -269,78 +251,9 @@ private:
         return true;
     }
 
-    // Fills the three motor angles [deg] for a position [mm]. Logs the reason
-    // and returns false if it is unreachable or too far outside 0-90 deg.
-    bool motor_angles(const std::array<double, 3>& p, std::array<double, 3>& angles_deg) {
-        const double alphas_deg[3] = {alpha_1_deg, alpha_2_deg, alpha_3_deg};
-        for (size_t arm = 0; arm < 3; ++arm) {
-            double phi[3];
-            inverse_kinematics(p.data(), alphas_deg[arm], phi);
-            if (!std::isfinite(phi[0])) {
-                RCLCPP_ERROR(this->get_logger(),
-                    "Path is unreachable at (%.1f, %.1f, %.1f) mm; aborting before any motion",
-                    p[0], p[1], p[2]);
-                return false;
-            }
-            if (phi[0] < -RANGE_MARGIN_DEG || phi[0] > 90.0 + RANGE_MARGIN_DEG) {
-                RCLCPP_ERROR(this->get_logger(),
-                    "Path needs motor %zu at %.2f deg (allowed 0-90) at (%.1f, %.1f, %.1f) mm; "
-                    "aborting before any motion", arm + 1, phi[0], p[0], p[1], p[2]);
-                return false;
-            }
-            angles_deg[arm] = phi[0];
-        }
-        return true;
-    }
-
-    // Checks the whole path and returns the shortest duration [s] that respects
-    // the joint speed limit, or nothing if the path must be refused. Joint speed
-    // scales with 1/duration, so the peak over tau in [0, 1] is enough.
-    std::optional<double> min_duration(const Path& path, double max_speed_deg_s) {
-        const int steps = 2000;
-        std::array<double, 3> previous{};
-        double max_step_deg = 0.0;
-        double lowest = 0.0;
-        double highest = 90.0;
-        for (int i = 0; i <= steps; ++i) {
-            std::array<double, 3> angles{};
-            if (!motor_angles(path.spline.evaluate(smoothstep(static_cast<double>(i) / steps) * path.length()), angles)) {
-                return std::nullopt;
-            }
-            for (size_t arm = 0; arm < 3; ++arm) {
-                if (i > 0) max_step_deg = std::max(max_step_deg, std::fabs(angles[arm] - previous[arm]));
-                lowest = std::min(lowest, angles[arm]);
-                highest = std::max(highest, angles[arm]);
-            }
-            previous = angles;
-        }
-        if (lowest < 0.0 || highest > 90.0) {
-            RCLCPP_WARN(this->get_logger(),
-                "Path slightly exceeds the 0-90 deg motor range (%.2f to %.2f deg); "
-                "the Arduino ignores those setpoints", lowest, highest);
-        }
-        return max_step_deg * steps / max_speed_deg_s;
-    }
-
-    // Fits the path from the measured position through the goal's via points.
-    Path fit_path(const PosTraj::Goal& goal) const {
-        std::vector<std::array<double, 3>> points{position_};
-        std::vector<double> knots{0.0};
-        for (size_t i = 0; i < goal.x.size(); ++i) {
-            const auto previous = points.back();
-            points.push_back({goal.x[i], goal.y[i], goal.z[i]});
-            knots.push_back(knots.back() + std::hypot(goal.x[i] - previous[0],
-                                                      goal.y[i] - previous[1],
-                                                      goal.z[i] - previous[2]));
-        }
-        CubicSpline spline(knots, points);
-        return {std::move(knots), std::move(spline)};
-    }
-
-    // Turns the goal into setpoints: a spline through its via points, sampled with
-    // one time law so the robot only stops at the end. Returns nothing if the goal
-    // is cancelled, there is no position feedback, or the path is refused. Nothing
-    // has been sent to the robot yet.
+    // Plans the goal from the measured position. Returns nothing if the goal is
+    // cancelled, there is no position feedback, or the move is refused. Nothing has
+    // been sent to the robot yet.
     std::vector<Waypoint> generate_trajectory(const std::shared_ptr<GoalHandlePosTraj>& goal_handle) {
         if (!wait_for_position(goal_handle, true)) {
             if (!goal_handle->is_canceling()) {
@@ -351,50 +264,36 @@ private:
         }
 
         const auto goal = goal_handle->get_goal();
-        const size_t via_count = goal->x.size();
-        const Path path = fit_path(*goal);
-
-        if (path.length() < 1e-6) {
-            // Already there: one point, because a zero-length path cannot be sampled.
-            const std::array<double, 3> target{goal->x.back(), goal->y.back(), goal->z.back()};
-            std::array<double, 3> angles{};
-            if (!motor_angles(target, angles)) return {};
-            RCLCPP_INFO(this->get_logger(), "Zero-length trajectory; single point");
-            return {{target[0], target[1], target[2], static_cast<uint32_t>(via_count - 1)}};
+        std::vector<std::array<double, 3>> via_points;
+        for (size_t i = 0; i < goal->x.size(); ++i) {
+            via_points.push_back({goal->x[i], goal->y[i], goal->z[i]});
         }
+        const MoveLimits limits{this->get_parameter("move_duration_s").as_double(),
+                                this->get_parameter("max_joint_speed_deg_s").as_double()};
+        const TrajectoryPlan plan = plan_trajectory(position_, via_points, limits);
 
-        const double move_duration_s = this->get_parameter("move_duration_s").as_double();
-        const double max_speed_deg_s = this->get_parameter("max_joint_speed_deg_s").as_double();
-        const auto t_min = min_duration(path, max_speed_deg_s);
-        if (!t_min) return {};
-        const double duration = std::max(move_duration_s, *t_min);
-        if (duration > MAX_DURATION_S) {
-            RCLCPP_ERROR(this->get_logger(),
-                "Move would take %.1f s (limit %.0f s); aborting before any motion",
-                duration, MAX_DURATION_S);
+        if (plan.check && (plan.check->lowest_deg < 0.0 || plan.check->highest_deg > 90.0)) {
+            RCLCPP_WARN(this->get_logger(),
+                "Path slightly exceeds the 0-90 deg motor range (%.2f to %.2f deg); "
+                "the Arduino ignores those setpoints", plan.check->lowest_deg, plan.check->highest_deg);
+        }
+        if (plan.waypoints.empty()) {
+            RCLCPP_ERROR(this->get_logger(), "%s", plan.error.c_str());
             return {};
         }
-        if (duration > move_duration_s) {
+        if (!plan.check) {
+            RCLCPP_INFO(this->get_logger(), "Zero-length trajectory; single point");
+            return plan.waypoints;
+        }
+        if (plan.duration_s > limits.move_duration_s) {
             RCLCPP_WARN(this->get_logger(),
                 "Move stretched from %.2f to %.2f s to keep joints at or below %.1f deg/s",
-                move_duration_s, duration, max_speed_deg_s);
+                limits.move_duration_s, plan.duration_s, limits.max_joint_speed_deg_s);
         }
-
-        const int samples = std::max(static_cast<int>(std::ceil(duration * SEND_RATE_HZ)), 2);
         RCLCPP_INFO(this->get_logger(),
-            "Trajectory: %zu via point(s), length %.1f mm, duration %.2f s, N: %d samples",
-            via_count, path.length(), duration, samples);
-
-        std::vector<Waypoint> trajectory;
-        trajectory.reserve(samples);
-        size_t segment = 0;  // ends at via point number `segment`, as knot 0 is the start
-        for (int i = 1; i <= samples; ++i) {
-            const double distance = smoothstep(static_cast<double>(i) / samples) * path.length();
-            while (segment + 1 < via_count && distance > path.knots[segment + 1]) ++segment;
-            const auto p = path.spline.evaluate(distance);
-            trajectory.push_back({p[0], p[1], p[2], static_cast<uint32_t>(segment)});
-        }
-        return trajectory;
+            "Trajectory: %zu via point(s), length %.1f mm, duration %.2f s, N: %zu samples",
+            via_points.size(), plan.length_mm, plan.duration_s, plan.waypoints.size());
+        return plan.waypoints;
     }
 
     void handle_joint_state(const sensor_msgs::msg::JointState& msg) {

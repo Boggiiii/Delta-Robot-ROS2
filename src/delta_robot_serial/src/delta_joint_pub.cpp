@@ -11,6 +11,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <serial_connection.h>
+#include <serial_protocol.h>
 
 // Joint names of delta_robot.urdf, in the output order of direct_kinematics().
 const std::vector<std::string> deltaLinkNames = {
@@ -42,8 +43,6 @@ public:
     }
 
 private:
-    static constexpr size_t FRAME_SIZE = 18;  // "J:AA.A,BB.B,CC.C\r\n"
-
     int64_t baudrate_;
     std::string port_name_;
     serial::Serial port_;
@@ -65,22 +64,14 @@ private:
     bool read_angles(double angles_deg[3]) {
         const size_t available = port_.available();
         if (available == 0) return false;
-        if (available != FRAME_SIZE) {
+        if (available != ECHO_FRAME_SIZE) {
             port_.flushInput();  // partial or several frames: start again at the next one
             return false;
         }
 
         std::string frame;
-        port_.read(frame, FRAME_SIZE);
-        // The comma positions also reject the older whole-degree frames.
-        if (frame.size() != FRAME_SIZE || frame.compare(0, 2, "J:") != 0 ||
-            frame[6] != ',' || frame[11] != ',') {
-            return false;
-        }
-        angles_deg[0] = std::stof(frame.substr(2, 4));
-        angles_deg[1] = std::stof(frame.substr(7, 4));
-        angles_deg[2] = std::stof(frame.substr(12, 4));
-        return true;
+        port_.read(frame, ECHO_FRAME_SIZE);
+        return parse_echo(frame, angles_deg);
     }
 };
 

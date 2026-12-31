@@ -3,27 +3,17 @@
 
 #include <cmath>
 #include <cstdint>
-#include <iomanip>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <delta_robot_serial/srv/ikin.hpp>
 #include <inverse_kinematics.h>
 #include <rclcpp/rclcpp.hpp>
 #include <serial_connection.h>
+#include <serial_protocol.h>
 
 using Ikin = delta_robot_serial::srv::Ikin;
 
 static serial::Serial port;
-
-void send_angles(double motor_1_deg, double motor_2_deg, double motor_3_deg) {
-    // The trailing '\n' is the only delimiter the readers have: dropping it breaks
-    // both pseudo_arduino and Control_Delta.ino.
-    std::ostringstream command;
-    command << std::fixed << std::setprecision(1)
-            << motor_1_deg << ", " << motor_2_deg << ", " << motor_3_deg << "\n";
-    port.write(command.str());
-}
 
 void handle_request(const std::shared_ptr<Ikin::Request>& request,
                     const std::shared_ptr<Ikin::Response>& response) {
@@ -45,7 +35,8 @@ void handle_request(const std::shared_ptr<Ikin::Request>& request,
         return;
     }
 
-    send_angles(phi_1[0], phi_2[0], phi_3[0]);
+    const double angles_deg[3] = {phi_1[0], phi_2[0], phi_3[0]};
+    port.write(format_command(angles_deg));
     response->phi_11 = phi_1[0];
     response->phi_21 = phi_2[0];
     response->phi_31 = phi_3[0];
