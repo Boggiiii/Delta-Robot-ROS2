@@ -4,6 +4,7 @@
 [![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white)](https://releases.ubuntu.com/noble/)
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/17)
 [![Arduino UNO](https://img.shields.io/badge/Arduino-UNO-00878F?logo=arduino&logoColor=white)](firmware/Control_Delta.ino)
+[![Tests](https://github.com/Boggiiii/Delta-Robot-ROS2/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Boggiiii/Delta-Robot-ROS2/actions/workflows/test.yml)
 [![License](https://img.shields.io/github/license/Boggiiii/Delta-Robot-ROS2)](LICENSE)
 
 A ROS 2 (Jazzy) workspace for controlling a **3-DOF delta robot** over a serial link to an Arduino. Built during the [RWTH Aachen International Academy ROS2 Summer School](https://www.academy.rwth-aachen.de/) (June–July 2026).
@@ -179,7 +180,7 @@ colcon test --packages-select delta_robot_serial delta_robot_description
 colcon test-result --verbose
 ```
 
-The tests check the kinematics in both directions, the spline, the planner's checks before a move and the serial messages, including the Arduino firmware's side of them. They also check that every goal in [`example_trajectories.md`](example_trajectories.md) stays within the motor range and speed limit. They need no hardware or simulator.
+The tests check the kinematics in both directions, the spline, the planner's checks before a move and the serial messages, including the Arduino firmware's side of them. They also check that every goal in [`example_trajectories.md`](example_trajectories.md) stays within the motor range and speed limit. They need no hardware or simulator. GitHub also runs them on every push.
 
 To look for likely bugs with `clang-tidy` (rules in [`test/clang-tidy.yaml`](src/delta_robot_serial/test/clang-tidy.yaml)):
 

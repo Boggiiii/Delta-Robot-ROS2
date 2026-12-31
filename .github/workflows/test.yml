@@ -1,0 +1,40 @@
+# Builds the workspace and runs the tests. No robot, simulator or display needed.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only what building and testing need: RViz and rqt are left out. Boost is only
+      # for the tests of the vendored serial library, which are not built.
+      - name: Install dependencies
+        run: |
+          apt-get update
+          rosdep update
+          rosdep install --from-paths src --ignore-src -y --skip-keys boost \
+            --dependency-types buildtool --dependency-types build --dependency-types test
+
+      - name: Build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build
+
+      - name: Test
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon test --packages-select delta_robot_serial delta_robot_description
+          colcon test-result --verbose
