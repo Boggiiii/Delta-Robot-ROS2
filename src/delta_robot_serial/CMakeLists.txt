@@ -56,6 +56,7 @@ install(TARGETS trajectory_plan_component
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_kinematics test/test_kinematics.cpp)
+  ament_add_gtest(test_serial_protocol test/test_serial_protocol.cpp)
   ament_add_gtest(test_trajectory test/test_trajectory.cpp)
 endif()
 
