@@ -47,18 +47,12 @@ void loop() {
   }
 
   if (inputText != "") {
-    // A valid command has exactly two commas.
-    int commas = 0;
-    for (unsigned int i = 0; i < inputText.length(); i++) {
-      if (inputText[i] == ',') commas++;
-    }
-
     bool valid = string2double(inputText, target_angle, 3);
     double phi_1 = target_angle[0];
     double phi_2 = target_angle[1];
     double phi_3 = target_angle[2];
 
-    if (commas != 2 || !valid) {
+    if (!valid) {
       // Garbled command: ignore, hold the last position.
     } else if (phi_1 < 0.0 || phi_2 < 0.0 || phi_3 < 0.0 || phi_1 > 90.0 || phi_2 > 90.0 || phi_3 > 90.0) {
       // Outside the servos' mechanical range: ignore, hold the last position.
@@ -84,8 +78,8 @@ void loop() {
   delay(20);
 }
 
-// Parses comma-separated numbers into an array of the given size. Returns false if
-// any of them is not a number: atof() would read it as 0, a valid angle.
+// Parses comma-separated numbers into an array of the given size. Returns false
+// unless there are exactly that many and all are valid.
 bool string2double(String str, double* numbers, int size) {
   const char* text = str.c_str();
   for (int i = 0; i < size; i++) {
