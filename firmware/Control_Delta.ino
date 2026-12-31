@@ -7,16 +7,16 @@ Servo servo2;
 Servo servo3;
 
 double target_angle[3];
-String inputText = "";
+String inputText = "";  // newest complete command
+String rxBuffer = "";   // command that is still arriving
+const unsigned int MAX_COMMAND_LENGTH = 32;  // the longest valid one is 16
 
 void setup() {
   servo1.attach(5);
   servo2.attach(6);
   servo3.attach(7);
   Serial.begin(115200);
-  // Bounds readStringUntil() on a truncated frame; the default 1000 ms would
-  // stall the loop for a full second. A 17-byte command takes ~1.5 ms.
-  Serial.setTimeout(20);
+  rxBuffer.reserve(MAX_COMMAND_LENGTH);
   servo1.write(0);
   servo2.write(0);
   servo3.write(0);
@@ -34,27 +34,32 @@ double readDeg(Servo &servo) {
 }
 
 void loop() {
-  // Read a whole command at once: the host sends 30 per second, and a slower
-  // byte-at-a-time loop lets the 64-byte RX buffer overflow.
-  if (Serial.available() > 0) {
-    inputText = Serial.readStringUntil('\n');  // the '\n' is not returned
+  // Empty the 64-byte RX buffer every time, but only use complete lines: a command
+  // can arrive in parts. Commands are setpoints, so only the newest one counts.
+  while (Serial.available() > 0) {
+    char c = Serial.read();
+    if (c == '\n') {
+      inputText = rxBuffer.length() < MAX_COMMAND_LENGTH ? rxBuffer : String("");
+      rxBuffer = "";
+    } else if (rxBuffer.length() < MAX_COMMAND_LENGTH) {
+      rxBuffer += c;
+    }
   }
 
   if (inputText != "") {
-    // A complete command has exactly two commas: a timed-out read returns a
-    // truncated frame like "90.0, 45.0, 2" that still parses to a valid angle.
+    // A valid command has exactly two commas.
     int commas = 0;
     for (unsigned int i = 0; i < inputText.length(); i++) {
       if (inputText[i] == ',') commas++;
     }
 
-    string2double(inputText, target_angle, 3);
+    bool valid = string2double(inputText, target_angle, 3);
     double phi_1 = target_angle[0];
     double phi_2 = target_angle[1];
     double phi_3 = target_angle[2];
 
-    if (commas != 2) {
-      // Truncated or garbled frame: ignore, hold the last position.
+    if (commas != 2 || !valid) {
+      // Garbled command: ignore, hold the last position.
     } else if (phi_1 < 0.0 || phi_2 < 0.0 || phi_3 < 0.0 || phi_1 > 90.0 || phi_2 > 90.0 || phi_3 > 90.0) {
       // Outside the servos' mechanical range: ignore, hold the last position.
     } else {
@@ -79,24 +84,17 @@ void loop() {
   delay(20);
 }
 
-// Parses comma-separated numbers into an array of the given size.
-void string2double(String str, double* numbers, int size) {
-  int startIndex = 0;
-  int endIndex = str.indexOf(',');
-  int index = 0;
-
-  while (endIndex != -1 && index < size) {
-    char c_a[str.substring(startIndex, endIndex).length() + 1];
-    str.substring(startIndex, endIndex).toCharArray(c_a, sizeof(c_a));
-    numbers[index++] = atof(c_a);
-    startIndex = endIndex + 1;
-    endIndex = str.indexOf(',', startIndex);
+// Parses comma-separated numbers into an array of the given size. Returns false if
+// any of them is not a number: atof() would read it as 0, a valid angle.
+bool string2double(String str, double* numbers, int size) {
+  const char* text = str.c_str();
+  for (int i = 0; i < size; i++) {
+    char* end;
+    numbers[i] = strtod(text, &end);
+    if (end == text || !isfinite(numbers[i])) return false;
+    while (*end == ' ' || *end == '\r') end++;
+    if (*end != (i < size - 1 ? ',' : '\0')) return false;
+    text = end + 1;
   }
-
-  // The last number has no comma after it.
-  if (index < size) {
-    char c_a[str.substring(startIndex).length() + 1];
-    str.substring(startIndex).toCharArray(c_a, sizeof(c_a));
-    numbers[index] = atof(c_a);
-  }
+  return true;
 }

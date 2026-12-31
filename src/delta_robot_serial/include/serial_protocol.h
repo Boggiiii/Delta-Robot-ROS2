@@ -10,7 +10,8 @@
 #include <string>
 
 // The messages between the computer and the Arduino, all angles in degrees.
-// firmware/Control_Delta.ino has its own copy of this format: change both.
+// firmware/Control_Delta.ino cannot include this file, so it has its own copy of the
+// format. test_firmware.cpp runs that code and fails if the two do not agree.
 //
 //   computer to Arduino: "m1, m2, m3\n", one decimal
 //   Arduino to computer: "J:AA.A,BB.B,CC.C\r\n", always 18 bytes

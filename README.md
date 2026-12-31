@@ -179,7 +179,7 @@ colcon test --packages-select delta_robot_serial delta_robot_description
 colcon test-result --verbose
 ```
 
-The tests check the kinematics in both directions, the spline, the planner's checks before a move and the serial messages. They also check that every goal in [`example_trajectories.md`](example_trajectories.md) stays within the motor range and speed limit. They need no hardware or simulator.
+The tests check the kinematics in both directions, the spline, the planner's checks before a move and the serial messages, including the Arduino firmware's side of them. They also check that every goal in [`example_trajectories.md`](example_trajectories.md) stays within the motor range and speed limit. They need no hardware or simulator.
 
 To look for likely bugs with `clang-tidy` (rules in [`test/clang-tidy.yaml`](src/delta_robot_serial/test/clang-tidy.yaml)):
 
