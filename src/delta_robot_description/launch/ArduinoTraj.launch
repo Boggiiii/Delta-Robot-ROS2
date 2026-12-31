@@ -2,7 +2,8 @@
 <!-- Real-robot base stack + trajectory action server (mirror of PseudoArduinoTraj.launch) -->
 <launch>
     <arg name="baudrate" default="115200"/>
-    <arg name="serial_port" default="/dev/ttyUSB0"/>
+    <!-- "auto" finds the Arduino by its USB ID; or pass a port such as /dev/ttyUSB0 -->
+    <arg name="serial_port" default="auto"/>
 
     <include file="$(find-pkg-share delta_robot_description)/launch/Arduino.launch">
         <arg name="baudrate" value="$(var baudrate)"/>

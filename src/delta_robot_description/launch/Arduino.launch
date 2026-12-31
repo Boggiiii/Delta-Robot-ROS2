@@ -2,7 +2,8 @@
 <!-- Real-robot base stack (mirror of PseudoArduino.launch without the pseudo node) -->
 <launch>
     <arg name="baudrate" default="115200"/>
-    <arg name="serial_port" default="/dev/ttyUSB0"/>
+    <!-- "auto" finds the Arduino by its USB ID; or pass a port such as /dev/ttyUSB0 -->
+    <arg name="serial_port" default="auto"/>
 
     <!-- Joint state publisher from serial -->
     <node pkg="delta_robot_serial" exec="delta_joint_pub" name="delta_joint_pub">

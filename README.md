@@ -213,22 +213,16 @@ ros2 service call /ikin_server delta_robot_serial/srv/Ikin "{x: 0.0, y: 0.0, z: 
 
 ### Run (real robot)
 
-**Flash [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino) to the Arduino first**, and again whenever it changes: older firmware uses a message format that this version ignores. On power-up it moves all three motors to 0°, so keep the arms clear. Then **check which port it enumerated on** — the launch files assume `/dev/ttyUSB0`, but a second USB serial device (or a board using a CH340 clone chip) can push it to `ttyUSB1`, `ttyACM0`, and so on:
-
-```bash
-ls /dev/ttyUSB* /dev/ttyACM*
-```
-
-If it is on `/dev/ttyUSB0` the defaults are correct:
+**Flash [`firmware/Control_Delta.ino`](firmware/Control_Delta.ino) to the Arduino first**, and again whenever it changes: older firmware uses a message format that this version ignores. On power-up it moves all three motors to 0°, so keep the arms clear.
 
 ```bash
 ros2 launch delta_robot_description ArduinoTraj.launch
 ```
 
-Otherwise pass the port explicitly:
+The Arduino's port is found automatically, by its USB ID, and shown in the log. Clones use common USB chips (CH340, FTDI or CP210x) that other devices, such as ESP boards and some 3D printers, have too. If more than one possible Arduino is plugged in, the launch lists them and you choose one:
 
 ```bash
-ros2 launch delta_robot_description ArduinoTraj.launch serial_port:=/dev/ttyUSB1 baudrate:=115200
+ros2 launch delta_robot_description ArduinoTraj.launch serial_port:=/dev/ttyUSB1
 ```
 
 ### Launch files
@@ -289,11 +283,13 @@ If VS Code is installed as a snap, its built-in terminal passes its own library 
 The port never appeared within the retry window. In simulation, confirm `socat` is installed (`command -v socat`) and that no stale process is holding the PTY pair — see Housekeeping above. On real hardware, check the device actually exists and that you have permission:
 
 ```bash
-ls /dev/ttyUSB*                    # confirm the port, and pass it as serial_port:=
+ls -l /dev/serial/by-id/           # lists the USB serial devices and their ports
 groups | grep dialout              # if absent: sudo usermod -aG dialout $USER, then re-login
 ```
 
-All real-robot launch files default to `/dev/ttyUSB0`. If your board enumerated elsewhere, pass the right one with `serial_port:=`.
+### `No Arduino found`
+
+The board is not plugged in, or its USB chip is not one the search knows. If `ls -l /dev/serial/by-id/` lists it, pass its port with `serial_port:=`.
 
 ### The real robot does not move
 
